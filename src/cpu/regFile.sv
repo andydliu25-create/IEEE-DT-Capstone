@@ -1,24 +1,39 @@
 import cpuPkg::*;
 
-module regFile(
-    input  logic clk, wEnable, reset,
-    input  logic [7:0] writeData,
-    input  regIdxAddr regIdx1,
-    input  regIdxAddr regIdx2,
-    input  regIdxAddr writeIdx,
-    output logic [7:0] outData1,
-    output logic [7:0] outData2
+// register file (ID / WB stage)
+// R0-R3 x 8 bits, ID reads two operands, WB writes one result, SPI reads any register back
+// instructFile (regIdx1 = rAddr1, outData1 = rData1, writeIdx = wAddr, writeData = wData)
+module regFile (
+    input logic clk,
+    input logic rst_n,
+    input logic wEnable,          // WB write, already gated with wb_valid and running in datapath
+    input regIdxAddr wAddr,       // Rd
+    input regType wData,          // ALU result / LW data
+    input regIdxAddr rAddr1,      // instr[3:2]
+    output regType rData1,        // operand A for ID
+    input regIdxAddr rAddr2,      // instr[1:0]
+    output regType rData2,        // operand B for ID
+    input regIdxAddr rbIdx,       // SPI readback index
+    output regType rbData         // R[rbIdx] for SPI readback
 );
-    logic [7:0] register [0:3];
 
-    assign outData1 = register[regIdx1];
-    assign outData2 = register[regIdx2];
+    regType register [0:3];
 
-    always_ff @(posedge clk or negedge reset) begin
-        if (!reset)
-            register <= '{default: 0};
-        else if (wEnable)
-            register[writeIdx] <= writeData;
+    // reads --> no clock, a value written this cycle only shows up after the edge
+    // (WB --> ID forwarding in the datapath covers that case, so no write-through here)
+    assign rData1 = register[rAddr1];
+    assign rData2 = register[rAddr2];
+    assign rbData = register[rbIdx];
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            for (int k = 0; k < 4; k++) begin
+                register[k] <= '0;
+            end
+        end
+        else if (wEnable) begin
+            register[wAddr] <= wData;
+        end
     end
 
 endmodule

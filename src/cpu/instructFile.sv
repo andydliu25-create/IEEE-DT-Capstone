@@ -1,7 +1,7 @@
 import cpuPkg::*;
 
 module instructFile(
-    input logic clk, wEnable, reset,
+    input logic clk, wEnable, rst_n,
     input regIdxAddr wAddr,       // SPI slot index, wr_addr[1:0]
     input instruction wData,      // instruction from SPI
     input logic rEnable,          // 1 --> load rData this cycle, 0 --> hold (stall / not running)
@@ -10,7 +10,7 @@ module instructFile(
 );
     instruction iFile [0:3];
 
-    always_ff @(posedge clk or negedge reset) begin
+    always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             // reset to NOP (0x83), 0x00 would be CMP R0, R0 and change the flags
             for (int k = 0; k < 4; k++) begin
