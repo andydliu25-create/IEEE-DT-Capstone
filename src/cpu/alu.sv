@@ -31,8 +31,8 @@ module alu (
             SHIFTS: begin
                 case (mode)
                     2'b00: result = src1 << 1;              
-                    2'b01: result = src1 >> 1;      
-                    2'b10: result = $signed(src1) >>> 1;   
+                    2'b01: result = src1 >> 1;
+                    2'b10: result = $signed(src1) >>> 1;
                     default: result = 8'h00;
                 endcase
             end
