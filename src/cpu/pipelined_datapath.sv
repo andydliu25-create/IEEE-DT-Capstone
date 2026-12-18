@@ -3,6 +3,9 @@ import cpuPkg::*;
 module datapath (
   input logic clk,
   input logic rst_n,
+
+  input logic [1:0] immediate;
+  input logic regImm;
   
   input logic [7:0] id_opA,
   input logic [7:0] id_opB,
@@ -29,13 +32,21 @@ module datapath (
     end
     else begin
       ex_opA <= id_opA;
-      ex_opB <= id_opB;
+      ex_opB <= regImm ? immediate : id_opB;
       ex_ALUsel <= id_ALUsel;
       ex_regDest <= id_regDest;
       ex_valid <= id_valid;
       ex_regWrite <= id_regWrite;
     end
   end
+
+  alu alunit (
+    .src1(ex_opA),
+    .src2(ex_opB),
+    .sel(ex_ALUsel),
+    .mode(ShiftMode),
+    .result(ALUout)
+    );
   
 endmodule
   
