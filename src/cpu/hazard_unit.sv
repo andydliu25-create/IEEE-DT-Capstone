@@ -1,3 +1,5 @@
+import cpuPkg::*;
+
 // hazard unit (ID stage) --> decides forwarding, load-use stall and jump flush
 // purely combinational, looks at the instruction in ID and the older ones in EX and WB
 // priority --> flush > stall, and for forwarding EX > WB (EX holds the newer value)
