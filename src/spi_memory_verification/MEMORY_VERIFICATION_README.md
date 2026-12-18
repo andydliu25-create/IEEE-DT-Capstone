@@ -116,3 +116,15 @@ flag status bits, and SPI write restrictions in the real integration
 must be tested. The integration harness holds the PC and flag status bits
 at zero and manually supplies the end-of-program and CPU-side control
 signals, so these tests should not be treated as full CPU verification.
+
+## Automated Regression
+
+To compile and run all three verification testbenches from the repository root:
+
+```sh
+bash src/spi_memory_verification/run_verification.sh
+```
+
+The script saves simulation logs and VCD waveforms in a temporary directory
+and stops if any test fails. All three testbenches passed during validation
+of the regression runner.

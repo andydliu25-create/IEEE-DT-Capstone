@@ -79,3 +79,15 @@ Based on the newer decisions in the team document, 0x83 is a NOP rather
 than HALT. Normal execution completes when the last instruction slot retires
 without a taken branch. This affects the CPU and mode controller but does
 not change the SPI command protocol.
+
+## Automated Regression
+
+To compile and run all three verification testbenches from the repository root:
+
+```sh
+bash src/spi_memory_verification/run_verification.sh
+```
+
+The script saves simulation logs and VCD waveforms in a temporary directory
+and stops if any test fails. All three testbenches passed during validation
+of the regression runner.
