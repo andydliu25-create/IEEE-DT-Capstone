@@ -13,6 +13,11 @@ module datapath (
   input logic id_regWrite,
   input regIdxAddr id_regDest,
 
+  input logic fwdA_fromEX,
+  input logic fwdA_fromWB,
+  input logic fwdB_fromEX,
+  input logic fwdB_fromWB,
+  
   input regIdxAddr regReadAddr1,
   input regIdxAddr regReadAddr2,
 
@@ -20,7 +25,24 @@ module datapath (
   output regType rbData
 );
 
-  regType id_opA, id_opB;
+  regType id_opA, id_opB, forward_opA, forward_opB;
+
+  always_comb begin
+    if (fwdA_fromEX)
+      forward_opA = ex_ALUOut;
+    else if (fwdA_fromWB)
+      forward_opA = wb_result;
+    else
+      forward_opA = id_opA;
+
+    if (fwdB_fromEX)
+      forward_opB = ex_ALUOut;
+    else if (fwdB_fromWB)
+      forward_opB = wb_result;
+    else
+      forward_opB = id_opB;
+  end
+  
   regType ex_ALUOut;
 
   regType ex_opA, ex_opB;
@@ -63,8 +85,8 @@ module datapath (
     end
     
     else begin
-      ex_opA <= id_opA;
-      ex_opB <= regImm ? {6'b0, immediate} : id_opB;
+      ex_opA <= forward_opA;
+      ex_opB <= regImm ? {6'b0, immediate} : forward_opB;
       ex_ALUsel <= id_ALUsel;
       ex_regDest <= id_regDest;
       ex_valid <= id_valid;
