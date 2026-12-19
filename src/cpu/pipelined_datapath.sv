@@ -98,11 +98,11 @@ module pipelined_datapath (
     .clk(clk),
     .rst_n(rst_n),
     .wEnable(imem_we && !running),
-    input regIdxAddr wAddr,       // SPI slot index, wr_addr[1:0]
-    input instruction wData,      // instruction from SPI
-    input logic rEnable,          // 1 --> load rData this cycle, 0 --> hold (stall / not running)
-    input pcType rAddr,           // PC --> slot being fetched
-    output instruction rData      // fetched instruction for ID
+    .wAddr(spi_wAddr),       // SPI slot index, wr_addr[1:0]
+    .wData(spi_wData),      // instruction from SPI
+    .rEnable(running && !stall && fetchValid),         // 1 --> load rData this cycle, 0 --> hold (stall / not running)
+    .rAddr(pc),           // PC --> slot being fetched
+    .rData(id_instr)      // fetched instruction for ID
   );
 
   instruction_decoder instruction_decoder (
