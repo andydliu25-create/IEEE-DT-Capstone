@@ -31,7 +31,7 @@ module cpuTop (
     regType reg_rbData;           // R[rb_sel[1:0]]
     regType dmem_rbData;          // DMEM[rb_sel[1:0]]
 
-    datapath core (
+    pipelined_datapath core (
         .clk(clk),
         .rst_n(rst_n),
         .running(running),

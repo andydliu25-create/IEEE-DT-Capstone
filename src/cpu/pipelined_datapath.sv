@@ -1,29 +1,96 @@
 import cpuPkg::*;
 
-module datapath (
+module pipelined_datapath (
   input logic clk,
   input logic rst_n,
 
-  input logic [1:0] immediate,
-  input logic regImm,
-  
-  input logic [1:0] id_shiftMode,
-  input aluOp id_ALUsel,
-  input logic id_valid,
-  input logic id_regWrite,
-  input regIdxAddr id_regDest,
+  // NEW mode_ctrl signals 
+  input logic running,                        
+  input logic clear,           // START pulse --> resets PC, flags, valid bits
 
-  input logic fwdA_fromEX,
-  input logic fwdA_fromWB,
-  input logic fwdB_fromEX,
-  input logic fwdB_fromWB,
-  
-  input regIdxAddr regReadAddr1,
-  input regIdxAddr regReadAddr2,
+  // NEW spi_slave signals
+  input logic imem_we,        // SPI write to instructFile
+  input logic dmem_we,        // SPI write to memFile
+  input regIdxAddr spi_wAddr,                 
+  input regType spi_wData,       
 
+  // SPI readback signals
   input regIdxAddr rbIdx,
-  output regType rbData
+  output regType reg_rbData,     // renamed from rbData (there are two readback ports now)
+  output regType dmem_rbData,    // for DMEM[rbIdx]
+
+  // status signals for cpuTop
+  output pcType pc,                           
+  output logic eq,                            
+  output logic lt,                           
+  output logic end_of_program   // for mode_ctrl RUN -> DONE
 );
+
+  // changed these from ports to internal signals
+  // cpuTop has no decoder / hazard unit / instruction memory to drive them
+  // they get driven by instances inside this file instead (because datapath now pipelined)
+  // each part of the pipeline is its own module, to be instantiated and all connected here
+
+  logic [1:0] immediate;                      
+  logic regImm;                               // decoder useImm (1 = immediate)
+
+  logic [1:0] id_shiftMode;                   // instr[1:0]
+  aluOp id_ALUsel;                            // decoder aluSel
+  logic id_valid;                             // IF/ID valid register
+  logic id_regWrite;                          // decoder regWrite
+  regIdxAddr id_regDest;                      // decoder rA
+
+  // hazard unit signals
+  logic fwdA_fromEX;                          
+  logic fwdA_fromWB;                       
+  logic fwdB_fromEX;                          
+  logic fwdB_fromWB;                          
+
+  regIdxAddr regReadAddr1;                    // decoder rA
+  regIdxAddr regReadAddr2;                    // decoder rB
+
+  // NEW IF stage signals
+  logic fetchValid;                           // program_counter -> 0 once slot 3 is fetched
+  instruction id_instr;                       // instructFile rData = IF/ID instruction
+  pcType id_pc;                               // IF/ID register: PC of the instruction in ID
+
+  // NEW ID stage signals
+  // decoder outputs for the instruction in ID, plus the hazard unit's stall/flush
+  // that hold the front of the pipeline (load-use) or kill wrong-path instructions (taken jump)
+  logic id_memRead;
+  logic id_memWrite;
+  logic id_flagWrite;
+  logic id_isJE, id_isJL;
+  logic id_usesA, id_usesB;
+  logic stall;
+  logic flush;
+
+  // NEW EX stage signals
+  // ID/EX register fields for LW/SW, CMP and jumps, then what EX computes from them:
+  // ALU compare -> eq/lt flags, jump taken + target -> PC and flush
+  pcType ex_pc;
+  logic [3:0] ex_offset;
+  logic ex_memRead;
+  logic ex_memWrite;
+  logic ex_flagWrite;
+  logic ex_isJE, ex_isJL;
+  logic alu_eq, alu_lt;
+  logic ex_jumpTaken;
+  pcType ex_jumpTarget;
+
+  // memFile write port: SPI owns it while stopped, SW (DMEM[Rm] <- Rs) while running
+  logic dmem_wEnable;
+  regIdxAddr dmem_wAddr;
+  regType dmem_wData;
+
+  // NEW WB stage signals
+  // EX/WB register fields plus LW data from memFile; wb_data picks LW data or the ALU result
+  // for the register write and WB forwarding, and wb_pc / wb_jumpTaken decide end_of_program
+  pcType wb_pc;
+  logic wb_memRead;
+  logic wb_jumpTaken;
+  regType wb_memData;
+  regType wb_data;
 
   regType id_opA, id_opB, forward_opA, forward_opB;
 
@@ -44,7 +111,6 @@ module datapath (
   end
   
   regType ex_ALUOut;
-
   regType ex_opA, ex_opB;
   aluOp ex_ALUsel;
   logic ex_valid, ex_regWrite;
@@ -58,15 +124,15 @@ module datapath (
   regFile register_file (
     .clk(clk),
     .rst_n(rst_n),
-    .wEnable(wb_valid && wb_regWrite),
+    .wEnable(running && wb_valid && wb_regWrite),  
     .wAddr(wb_regDest),
-    .wData(wb_result),
+    .wData(wb_data),                          // CHANGED --> was wb_result
     .rAddr1(regReadAddr1),
     .rAddr2(regReadAddr2),
     .rData1(id_opA),
     .rData2(id_opB),
     .rbIdx(rbIdx),
-    .rbData(rbData)
+    .rbData(reg_rbData)                       // CHANGED --> .rbData(rbData)
   );
 
   always_ff @(posedge clk or negedge rst_n) begin
@@ -105,7 +171,17 @@ module datapath (
     .src2(ex_opB),
     .sel(ex_ALUsel),
     .mode(ex_shiftMode),
-    .result(ex_ALUOut)
+    .result(ex_ALUOut),
+    .eq(alu_eq),                           
+    .lt(alu_lt)                               
   );
-  
+
+  // TO DO (finishing module / processor so everything connects and pipeline works with features intended)
+  // - instantiate PC, instruction memory, decoder, hazard unit, data memory (they drive the signals above)
+  // - IF/ID register: carry the PC and a valid bit along with the fetched instruction
+  // - pipeline registers: only update while running, reset valid bits on START, bubble on stall, kill on flush
+  // - pass LW/SW, CMP and jump control bits from ID through EX to WB
+  // - EX: save eq/lt on CMP, take jumps (PC + 1 + offset), write data memory on SW
+  // - WB: write LW data or the ALU result to the register (and forward it); signal end_of_program after slot 3
+
 endmodule
