@@ -151,19 +151,21 @@ module pipelined_datapath (
     .stall(stall),           // hold PC and IF/ID, send a bubble into EX
     .flush(flush)            // kill IF/ID and ID/EX (the 2 instrs behind a taken jump)
   );
-  
+
+  assign wb_data = wb_memRead ? wb_memData : wb_result;
+    
   always_comb begin
     if (fwdA_fromEX)
       forward_opA = ex_ALUOut;
     else if (fwdA_fromWB)
-      forward_opA = wb_result;
+      forward_opA = wb_data;
     else
       forward_opA = id_opA;
 
     if (fwdB_fromEX)
       forward_opB = ex_ALUOut;
     else if (fwdB_fromWB)
-      forward_opB = wb_result;
+      forward_opB = wb_data;
     else
       forward_opB = id_opB;
   end
