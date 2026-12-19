@@ -26,7 +26,7 @@ iverilog -g2012 -s tb_memory_files \
   src/cpu/cpuPkg.sv \
   src/cpu/regFile.sv \
   src/cpu/memFile.sv \
-  src/spi_memory_verification/tb_memory_files.sv
+  src/spi_verification/tb_memory_files.sv
 (cd /tmp/ieee-memory-test && vvp memory_test.vvp)
 ```
 
@@ -42,7 +42,7 @@ iverilog -g2012 -s tb_spi_memory_integration \
   src/spi_slave/spi_synchronizer.sv \
   src/spi_slave/spi_shift.sv \
   src/spi_slave/spi_slave.sv \
-  src/spi_memory_verification/tb_spi_memory_integration.sv
+  src/spi_verification/tb_spi_memory_integration.sv
 (cd /tmp/ieee-memory-test && vvp spi_integration.vvp)
 ```
 
@@ -122,7 +122,7 @@ signals, so these tests should not be treated as full CPU verification.
 To compile and run all three verification testbenches from the repository root:
 
 ```sh
-bash src/spi_memory_verification/run_verification.sh
+bash src/spi_verification/run_verification.sh
 ```
 
 The script saves simulation logs and VCD waveforms in a temporary directory

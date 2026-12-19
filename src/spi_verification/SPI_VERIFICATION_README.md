@@ -12,7 +12,7 @@ need to be verified separately once the SPI slave and CPU are connected.
 
 ## Running the Testbench
 
-Place the testbench in `src/spi_memory_verification/tb_spi_slave.sv` without replacing the existing
+Place the testbench in `src/spi_verification/tb_spi_slave.sv` without replacing the existing
 testbench files. From the root of the cloned repository in Ubuntu or WSL, run:
 
 ```sh
@@ -23,7 +23,7 @@ iverilog -g2012 -s tb_spi_slave -o /tmp/ieee-spi-test/spi_test.vvp \
   src/spi_slave/spi_synchronizer.sv \
   src/spi_slave/spi_shift.sv \
   src/spi_slave/spi_slave.sv \
-  src/spi_memory_verification/tb_spi_slave.sv
+  src/spi_verification/tb_spi_slave.sv
 (cd /tmp/ieee-spi-test && vvp spi_test.vvp)
 ```
 
@@ -85,7 +85,7 @@ not change the SPI command protocol.
 To compile and run all three verification testbenches from the repository root:
 
 ```sh
-bash src/spi_memory_verification/run_verification.sh
+bash src/spi_verification/run_verification.sh
 ```
 
 The script saves simulation logs and VCD waveforms in a temporary directory

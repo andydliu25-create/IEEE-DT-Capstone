@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# the script is inside src/spi_memory_verification, so go up two
+# the script is inside src/spi_verification, so go up two
 # directories to find the repo root even if we're running it elsewhere.
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
@@ -53,7 +53,7 @@ run_test() {
     fi
 }
 
-tb_dir="src/spi_memory_verification"
+tb_dir="src/spi_verification"
 
 spi_sources=(
     src/spi_slave/spi_synchronizer.sv
