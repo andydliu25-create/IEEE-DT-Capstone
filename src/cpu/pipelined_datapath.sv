@@ -94,6 +94,33 @@ module pipelined_datapath (
 
   regType id_opA, id_opB, forward_opA, forward_opB;
 
+  instructFile instruction_memory (
+    .clk(clk),
+    .rst_n(rst_n),
+    .wEnable(imem_we && !running),
+    input regIdxAddr wAddr,       // SPI slot index, wr_addr[1:0]
+    input instruction wData,      // instruction from SPI
+    input logic rEnable,          // 1 --> load rData this cycle, 0 --> hold (stall / not running)
+    input pcType rAddr,           // PC --> slot being fetched
+    output instruction rData      // fetched instruction for ID
+  );
+
+  instruction_decoder instruction_decoder (
+    .instr(id_instr),
+    .rA(regReadAddr1),         // instr[3:2] = Rd / Ra / Rs
+    .rB(rehReadAddr2),         // instr[1:0] = Rs / Rb / Rm (or imm, mode, offset bits)
+    .aluSel(id_ALUsel),          // old --> aluOperation; ALU operation for EX
+    .useImm(regImm),          // 1 = use immediate value, 0 = use register value in EX
+    .regWrite(id_regWrite),        // old --> datapath reg_write_enable; writes Rd in WB
+    .memRead(id_memRead),         // old --> datapath selRegInput, inverted; 1 = LW, Rd gets DMEM data in WB
+    .memWrite(id_memWrite),        // old --> datapath mem_write_enable; SW writes DMEM in EX
+    .flagWrite(id_flagWrite),       // old --> datapath flag_write_enable; CMP writes EQ and LT in EX
+    .isJE(id_isJE),            // new --> jump if EQ, resolved in EX (offset = instr[3:0], old jumpTarget)
+    .isJL(id_isJL),            // new --> jump if LT, resolved in EX
+    .usesA(id_usesA),           // new --> instr[3:2] is read as a register (hazard checks)
+    .usesB(id_usesB)            // new --> instr[1:0] is read as a register (hazard checks)
+);
+  
   always_comb begin
     if (fwdA_fromEX)
       forward_opA = ex_ALUOut;
