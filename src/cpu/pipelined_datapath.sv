@@ -119,7 +119,38 @@ module pipelined_datapath (
     .isJL(id_isJL),            // new --> jump if LT, resolved in EX
     .usesA(id_usesA),           // new --> instr[3:2] is read as a register (hazard checks)
     .usesB(id_usesB)            // new --> instr[1:0] is read as a register (hazard checks)
-);
+  );
+
+  hazard_unit hazard_unit (
+    // instruction in ID (consumer that may need forwarding/stalling))
+    .id_valid(id_valid),
+    .id_rA(regReadAddr1),       // instr[3:2]
+    .id_rB(regReadAddr2),       // instr[1:0]
+    .id_usesA(id_usesA),         // rA is really read as a register
+    .id_usesB(id_usesB,         // rB is really read as a register
+
+    // instruction in EX (one older than ID)
+    .ex_valid(ex_valid),
+    .ex_rd(ex_rd),
+    .ex_regWrite(ex_regWrite),
+    .ex_memRead(ex_memRead),       // LW --> its data only exists in WB
+    .ex_jumpTake(ex_jumpTake),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
+
+    // instruction in WB (two older than ID)
+    .wb_valid(wb_valid),
+    .wb_rd(wb_rd),
+    .wb_regWrite(wb_regWrite),
+
+    // outputs for the datapath to decide what to do 
+    // includes forwarding routes from EX and WB
+    // also includes stall or flush signals
+    .fwdA_fromEX(fwdA_fromEX),     // opA <-- ex ALU result
+    .fwdA_fromWB(fwdA_fromWB),     // opA <-- wb_data
+    .fwdB_fromEX(fwdB_fromEX),     // opB <-- ex ALU result
+    .fwdB_fromWB(fwdB_fromWB),     // opB <-- wb_data
+    .stall(stall),           // hold PC and IF/ID, send a bubble into EX
+    .flush(flush)            // kill IF/ID and ID/EX (the 2 instrs behind a taken jump)
+  );
   
   always_comb begin
     if (fwdA_fromEX)
