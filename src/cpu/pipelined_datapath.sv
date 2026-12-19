@@ -94,6 +94,7 @@ module pipelined_datapath (
   regType wb_data;
 
   regType id_opA, id_opB, forward_opA, forward_opB;
+  assign id_shiftMode = id_instr[1:0];
 
   instructFile instruction_memory (
     .clk(clk),
@@ -109,7 +110,7 @@ module pipelined_datapath (
   instruction_decoder instruction_decoder (
     .instr(id_instr),
     .rA(regReadAddr1),         // instr[3:2] = Rd / Ra / Rs
-    .rB(rehReadAddr2),         // instr[1:0] = Rs / Rb / Rm (or imm, mode, offset bits)
+    .rB(regReadAddr2),         // instr[1:0] = Rs / Rb / Rm (or imm, mode, offset bits)
     .aluSel(id_ALUsel),          // old --> aluOperation; ALU operation for EX
     .useImm(regImm),          // 1 = use immediate value, 0 = use register value in EX
     .regWrite(id_regWrite),        // old --> datapath reg_write_enable; writes Rd in WB
@@ -130,13 +131,13 @@ module pipelined_datapath (
     .id_usesA(id_usesA),         // rA is really read as a register
     .id_usesB(id_usesB),         // rB is really read as a register
     .ex_valid(ex_valid),
-    .ex_rd(ex_rd),
+    .ex_rd(ex_regDest),
     .ex_regWrite(ex_regWrite),
     .ex_memRead(ex_memRead),       // LW --> its data only exists in WB
-    .ex_jumpTake(ex_jumpTake),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
+    .ex_jumpTake(ex_jumpTaken),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
 
     .wb_valid(wb_valid),
-    .wb_rd(wb_rd),
+    .wb_rd(wb_regDest),
     .wb_regWrite(wb_regWrite),
 
     // outputs for the datapath to decide what to do 
