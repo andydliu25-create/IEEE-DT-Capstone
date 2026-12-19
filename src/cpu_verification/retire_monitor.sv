@@ -12,11 +12,11 @@ class retire_monitor;
       cpu_retire_trans temp;
 
       forever begin
-        @(rMon.cbReitreMon);
-        if(rMon.cbReitreMon.retire_valid && !rMon.retireMon.reset) begin
-           temp = new(rMon.cbReitreMon.currPC, rMon.cbReitreMon.currInstruct, rMon.cbReitreMon.nextPC, rMon.cbReitreMon.rs, rMon.cbReitreMon.rd, 
-        rMon.cbReitreMon.rsValue, rMon.cbReitreMon.rdResult, rMon.cbReitreMon.memAddr, rMon.cbReitreMon.memData, rMon.cbReitreMon.eq, 
-        rMon.cbReitreMon.lt);
+        @(rMon.cbRetireMon);
+        if(rMon.cbRetireMon.retire_valid && !rMon.reset) begin
+           temp = new(rMon.cbRetireMon.currPC, rMon.cbRetireMon.currInstruct, rMon.cbRetireMon.nextPC, rMon.cbRetireMon.rs, rMon.cbRetireMon.rd, 
+        rMon.cbRetireMon.rsValue, rMon.cbRetireMon.rdResult, rMon.cbRetireMon.memAddr, rMon.cbRetireMon.memData, rMon.cbRetireMon.eq, 
+        rMon.cbRetireMon.lt);
            monToSb.put(temp); 
             
         end

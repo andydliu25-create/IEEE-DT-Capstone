@@ -1,6 +1,6 @@
 #include "svdpi.h"
-#include <cstdint>
-#include <iostream>
+#include <stdint.h>
+#include <stdbool.h>
 
 
 static uint8_t ref_registers[4];

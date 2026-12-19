@@ -3,13 +3,13 @@ package instruction_encoder;
 
     import cpuPkg::*;
 
-   function logic [7:0] encode_r(logic [1:0] rs, logic [1:0] rd, cpu_op instruction); // ADD, SUB, AND, OR, XOR, CMP
+   function logic [7:0] encode_r(logic [1:0] rs, logic [1:0] rd, cpu_op op); // ADD, SUB, AND, OR, XOR, CMP
       logic [7:0] instruct;
       
       instruct[3:2] = rd;
       instruct[1:0] = rs;
 
-      case(instruction)
+      case(op)
         ADD: instruct[7:4] = 4'b0001;
         SUB: instruct[7:4] = 4'b0010;
         AND: instruct[7:4] = 4'b0011;
@@ -21,13 +21,13 @@ package instruction_encoder;
       return instruct;
    endfunction
 
-   function logic [7:0] encode_i(logic [1:0] rd, logic [1:0] imm, cpu_op instruction); // ADDI, SUBI, ANDI, ORI, XORI
+   function logic [7:0] encode_i(logic [1:0] rd, logic [1:0] imm, cpu_op op); // ADDI, SUBI, ANDI, ORI, XORI
       logic [7:0] instruct;
       
       instruct[3:2] = rd;
       instruct[1:0] = imm;
 
-      case(instruction)
+      case(op)
         ADDI: instruct[7:4] = 4'b1001;
         SUBI: instruct[7:4] = 4'b1010;
         ANDI: instruct[7:4] = 4'b1011;
@@ -40,13 +40,13 @@ package instruction_encoder;
    endfunction
 
 
-   function logic [7:0] encode_mem(logic [1:0] rd, logic [1:0] rm, cpu_op instruction); // LW, SW
+   function logic [7:0] encode_mem(logic [1:0] rd, logic [1:0] rm, cpu_op op); // LW, SW
       logic [7:0] instruct;
       
       instruct[3:2] = rd;
       instruct[1:0] = rm;
 
-      case(instruction)
+      case(op)
         LW: instruct[7:4] = 4'b1110;
         SW: instruct[7:4] = 4'b1111;
       endcase
@@ -67,18 +67,18 @@ package instruction_encoder;
 
    endfunction
 
-   function logic [7:0] encode_branch(logic [3:0] targetField, cpu_op instruction); // JE, JL
+   function logic [7:0] encode_branch(logic [3:0] targetField, cpu_op op); // JE, JL
       logic [7:0] instruct;
 
       instruct[3:0] = targetField;
 
-      case(instruction)
+      case(op)
         JE: instruct[7:4] = 4'b0110;
         JL: instruct[7:4] = 4'b0111;
       endcase
-   endfunction
 
-   return instruct;
+      return instruct;
+   endfunction
 endpackage
 
 

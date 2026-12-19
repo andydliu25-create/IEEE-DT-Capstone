@@ -74,7 +74,7 @@ class cpu_retire_trans;
         4'b1000: begin
           if(currInstruct[1:0] != 2'b11) tempInstruct = SHIFT;
           else begin
-            tempInstruct = HALT;
+            tempInstruct = NOP;
             memWriteFlag = 1'b0;
             regWriteFlag = 1'b0;
           end
@@ -93,19 +93,19 @@ class cpu_retire_trans;
     function void summary();
 
       if(InstructOp == SW) begin
-        $display("For instruction %s, transID %0d, the data %0h is stored at memory address %0h.", instructOp.name(), ID, memData, memAddr);
+        $display("For instruction %s, transID %0d, the data %0h is stored at memory address %0h.", InstructOp.name(), ID, memData, memAddr);
       end
       else if(InstructOp == LW) begin
-        $display("For instruction %s, transID %0d, the value %0h is stored at register index %0d.", instructOp.name(), ID, rdResult, rd);
+        $display("For instruction %s, transID %0d, the value %0h is stored at register index %0d.", InstructOp.name(), ID, rdResult, rd);
       end
       else if(InstructOp == CMP) begin
-        $display("For instruction %s, transID %0d, the comparison flags for eq is %0b and for lt is %0b.", instructOp.name(), ID, eq, lt);
+        $display("For instruction %s, transID %0d, the comparison flags for eq is %0b and for lt is %0b.", InstructOp.name(), ID, eq, lt);
       end
       else if(InstructOp == JE || InstructOp == JL) begin
         $display("The next instruction Program Counter is %0h.", nextPC);
       end
       else begin
-        $display("For instruction %s, transID %0d, the result %0h is stored at register index %0d.", instructOp.name(), ID, rdResult, rd);
+        $display("For instruction %s, transID %0d, the result %0h is stored at register index %0d.", InstructOp.name(), ID, rdResult, rd);
       end
     endfunction
 endclass
