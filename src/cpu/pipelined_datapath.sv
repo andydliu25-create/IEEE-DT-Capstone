@@ -95,7 +95,39 @@ module pipelined_datapath (
 
   regType id_opA, id_opB, forward_opA, forward_opB;
   assign id_shiftMode = id_instr[1:0];
+  
+  program_counter program_counter (
+    .clk(clk),
+    .rst_n(rst_n),
+    .clear(clear),
+    .running(running),
+    .stall(stall),
+    .jumpTaken(ex_jumpTaken),
+    .jumpTarget(ex_jumpTarget),
+    .pc(pc),
+    .fetchValid(fetchValid)
+  );
 
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      id_pc <= '0;
+      ex_pc <= '0;
+      wb_pc <= '0;
+    end
+    else if (clear) begin
+      id_pc <= '0;
+      ex_pc <= '0;
+      wb_pc <= '0;
+    end
+    else if (running) begin
+      if (!stall)
+        id_pc <= pc;
+      
+      ex_pc <= id_pc;
+      wb_pc <= ex_pc;
+    end
+  end
+  
   memFile memory_file (
     .clk(clk),
     .rst_n(rst_n),
@@ -241,7 +273,6 @@ module pipelined_datapath (
       ex_flagWrite <= 1'b0;
       ex_isJE <= 1'b0;
       ex_isJL <= 1'b0;
-      ex_pc <= '0;
       ex_offset <= '0;
       
       wb_valid <= 1'b0;
@@ -264,7 +295,6 @@ module pipelined_datapath (
       ex_flagWrite <= id_flagWrite;
       ex_isJE <= id_isJE;
       ex_isJL <= id_isJL;
-      ex_pc <= id_pc;
       ex_offset <= id_instr[3:0];
 
       wb_result <= ex_ALUOut;
