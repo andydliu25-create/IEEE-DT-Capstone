@@ -127,7 +127,7 @@ module pipelined_datapath (
     .id_rA(regReadAddr1),       // instr[3:2]
     .id_rB(regReadAddr2),       // instr[1:0]
     .id_usesA(id_usesA),         // rA is really read as a register
-    .id_usesB(id_usesB,         // rB is really read as a register
+    .id_usesB(id_usesB),         // rB is really read as a register
     .ex_valid(ex_valid),
     .ex_rd(ex_rd),
     .ex_regWrite(ex_regWrite),
