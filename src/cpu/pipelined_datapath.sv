@@ -31,7 +31,8 @@ module pipelined_datapath (
   // they get driven by instances inside this file instead (because datapath now pipelined)
   // each part of the pipeline is its own module, to be instantiated and all connected here
 
-  logic [1:0] immediate;                      
+  logic [1:0] immediate;
+  assign immediate = id_instr[1:0];
   logic regImm;                               // decoder useImm (1 = immediate)
 
   logic [1:0] id_shiftMode;                   // instr[1:0]
@@ -150,6 +151,7 @@ module pipelined_datapath (
   );
 
   assign wb_data = wb_memRead ? wb_memData : wb_result;
+  assign id_regDest = regReadAddr1;
     
   always_comb begin
     if (fwdA_fromEX)
