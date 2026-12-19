@@ -96,6 +96,20 @@ module pipelined_datapath (
   regType id_opA, id_opB, forward_opA, forward_opB;
   assign id_shiftMode = id_instr[1:0];
 
+  memFile memory_file (
+    .clk(clk),
+    .rst_n(clk),
+    .wEnable(dmem_wEnable),          // SW in EX, or SPI write when not running (muxed in datapath)
+    .wAddr(dmem_wAddr),       // write address
+    .wData(dmem_wData),          // write data
+    .rAddr(ex_opB[1:0]),       // LW address in EX --> R[Rm][1:0]
+    .rData(,         // registered --> data for the LW now in WB
+    input regIdxAddr rbIdx,       // SPI readback index
+    output regType rbData         // combinational --> memory[rbIdx] for SPI readback
+  );
+
+  assign dmem_wEnable = dmem_we || (ex_memWrite && running);
+  
   instructFile instruction_memory (
     .clk(clk),
     .rst_n(rst_n),
