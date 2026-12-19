@@ -134,7 +134,7 @@ module pipelined_datapath (
     .ex_rd(ex_regDest),
     .ex_regWrite(ex_regWrite),
     .ex_memRead(ex_memRead),       // LW --> its data only exists in WB
-    .ex_jumpTake(ex_jumpTaken),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
+    .ex_jumpTaken(ex_jumpTaken),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
 
     .wb_valid(wb_valid),
     .wb_rd(wb_regDest),
@@ -168,6 +168,21 @@ module pipelined_datapath (
       forward_opB = wb_data;
     else
       forward_opB = id_opB;
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      eq <= 1'b0;
+      lt <= 1'b0;
+    end
+    else if (clear) begin
+      eq <= 1'b0;
+      lt <= 1'b0;
+    end
+    else if (running && ex_valid && ex_flagWrite) begin
+      eq <= alu_eq;
+      lt <= alu_lt;
+    end
   end
   
   regType ex_ALUOut;
@@ -204,10 +219,19 @@ module pipelined_datapath (
       ex_ALUsel <= ADDS;
       ex_regDest <= 2'b00;
       ex_shiftMode <= 2'b00;
+      ex_memRead <= 1'b0;
+      ex_memWrite <= 1'b0;
+      ex_flagWrite <= 1'b0;
+      ex_isJE <= 1'b0;
+      ex_isJL <= 1'b0;
+      ex_pc <= '0;
+      ex_offset <= '0;
+      
       wb_valid <= 1'b0;
       wb_regWrite <= 1'b0;
       wb_result <= 8'h00;
       wb_regDest <= 2'b00;
+      wb_memRead <= '0';
     end
     
     else begin
@@ -218,11 +242,19 @@ module pipelined_datapath (
       ex_valid <= id_valid;
       ex_regWrite <= id_regWrite;
       ex_shiftMode <= id_shiftMode;
+      ex_memRead <= id_memRead;
+      ex_memWrite <= id_memWrite;
+      ex_flagWrite <= id_flagWrite;
+      ex_isJE <= id_isJE;
+      ex_isJL <= id_isJL;
+      ex_pc <= id_pc;
+      ex_offset <= id_instr[3:0];
 
       wb_result <= ex_ALUOut;
       wb_valid <= ex_valid;
       wb_regDest <= ex_regDest;
       wb_regWrite <= ex_regWrite;
+      wb_memRead <= ex_memRead;
     end
   end
 
