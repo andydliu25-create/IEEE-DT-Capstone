@@ -128,15 +128,12 @@ module pipelined_datapath (
     .id_rB(regReadAddr2),       // instr[1:0]
     .id_usesA(id_usesA),         // rA is really read as a register
     .id_usesB(id_usesB,         // rB is really read as a register
-
-    // instruction in EX (one older than ID)
     .ex_valid(ex_valid),
     .ex_rd(ex_rd),
     .ex_regWrite(ex_regWrite),
     .ex_memRead(ex_memRead),       // LW --> its data only exists in WB
     .ex_jumpTake(ex_jumpTake),     // taken JE / JL in EX (already ANDed with ex_valid and the flag)
 
-    // instruction in WB (two older than ID)
     .wb_valid(wb_valid),
     .wb_rd(wb_rd),
     .wb_regWrite(wb_regWrite),
