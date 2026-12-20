@@ -1,0 +1,29 @@
+name: Layout debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Build layout
+        timeout-minutes: 20
+        uses: TinyTapeout/tt-gds-action@ttsky26d
+        with:
+          pdk: sky130A
+
+      - name: Save intermediate layout and reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: intermediate-layout
+          path: |
+            runs/
+            src/
+          if-no-files-found: warn
