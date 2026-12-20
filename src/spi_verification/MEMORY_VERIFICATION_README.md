@@ -6,8 +6,9 @@ The two self-checking SystemVerilog testbenches in this directory verify
 `regFile.sv` and `memFile.sv` independently and in an integration harness
 with the actual SPI slave and mode controller.
 
-The harness drives EX/WB-style memory and register controls directly. It
-does not execute instructions or instantiate the pipelined datapath.
+The harness drives the datapath's store, load and write-back controls
+directly. It does not execute instructions or instantiate the pipelined
+datapath.
 The write-port mux and write restrictions are modeled from the team design
 document; the final datapath must implement and independently verify
 that same behavior.
@@ -66,8 +67,9 @@ system clock's rising edge.
   independent readback address.
 - Independent DMEM load/readback addresses and write-disable behavior.
 - Register read timing before and after writeback.
-- Same-address DMEM read/write: the registered load returns the old
-  value, while combinational readback reflects the new value after the edge.
+- Same-address DMEM read/write: the load read and the readback both return
+  the old value before the edge and the new value after it (both reads are
+  combinational; the 3-stage pipeline loads in EX).
 - Concurrent accesses to different addresses and a store followed by a load.
 - All 256 possible 8-bit data values in both modules, distributed across
   their four addresses.
@@ -85,7 +87,7 @@ instantiated together at a 50 MHz system clock and 6.25 MHz SPI clock.
 - START acceptance from LOAD/DONE and rejection of START during RUN.
 - Write restrictions modeled in the harness: CPU writes only in RUN and
   SPI DMEM writes only while the CPU is stopped.
-- Manually driven CPU store, registered load and writeback operations,
+- Manually driven CPU store, load and writeback operations,
   with results read back through the SPI slave.
 - DONE status, memory updates after completion and storage retention
   across restart.
@@ -93,8 +95,10 @@ instantiated together at a 50 MHz system clock and 6.25 MHz SPI clock.
 
 ## Simulation Results
 
-Both testbenches passed using Icarus Verilog against the RTL from commit
-`e8bad97` (December 18, 2026).
+Both testbenches passed using Icarus Verilog against the 3-stage pipeline
+RTL with the combinational DMEM read (December 19, 2026). They were first
+written for the 4-stage RTL (commit `e8bad97`, December 18, 2026), where the
+DMEM load read was registered.
 
 ```text
 PASS: all standalone memory/register checks (585 cycles)
@@ -111,7 +115,7 @@ remains 0x96, confirming that the attempted write did not reach DMEM.
 
 The final CPU datapath and TinyTapeout top-level still need system-level
 verification. In particular, the actual instruction fetch/retirement
-sequence, forwarding, stalls, branch flushes, program completion, PC and
+sequence, forwarding, branch flushes, program completion, PC and
 flag status bits, and SPI write restrictions in the real integration
 must be tested. The integration harness holds the PC and flag status bits
 at zero and manually supplies the end-of-program and CPU-side control

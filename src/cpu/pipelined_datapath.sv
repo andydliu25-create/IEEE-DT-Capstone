@@ -1,5 +1,6 @@
 import cpuPkg::*;
 
+// 3-stage pipeline: IF | ID | EX (+ write back at the end of EX)
 module pipelined_datapath (
   input logic clk,
   input logic rst_n,
@@ -36,7 +37,7 @@ module pipelined_datapath (
   regIdxAddr regReadAddr1, regReadAddr2;
   regIdxAddr id_regDest;
 
-  logic id_regWrite;          // Write intent, carried forward to WB
+  logic id_regWrite;          // Write intent, carried forward to EX
   logic id_memRead, id_memWrite;
   logic id_flagWrite;
   logic id_isJE, id_isJL;
@@ -46,9 +47,7 @@ module pipelined_datapath (
   regType forward_opA, forward_opB;
 
   // Hazard controls
-  logic fwdA_fromEX, fwdA_fromWB;
-  logic fwdB_fromEX, fwdB_fromWB;
-  logic stall;               // Hold Fetch/Decode, insert a bubble into EX
+  logic fwdA, fwdB;          // Take the EX result instead of the register file
   logic flush;               // Discard younger instructions after a taken branch
 
   // Execute
@@ -67,6 +66,8 @@ module pipelined_datapath (
   logic [3:0] ex_offset;     // Signed offset bits; interpreted with $signed below
 
   regType ex_ALUOut;
+  regType ex_memData;        // Memory's combinational read output (LW)
+  regType ex_result;         // Final value for register writing and forwarding
   logic alu_eq, alu_lt;      // Combinational results before flag storage
   logic ex_jumpTaken;
   pcType ex_jumpTarget;
@@ -75,23 +76,12 @@ module pipelined_datapath (
   regIdxAddr dmem_wAddr;
   regType dmem_wData;
 
-  // Writeback
-  logic wb_valid, wb_regWrite;
-  logic wb_memRead;          // Selects load data; does not start a memory read
-  regIdxAddr wb_regDest;
-  regType wb_result;         // Saved ALU result
-  regType wb_memData;        // Memory's registered read output
-  regType wb_data;           // Final value for register writing and forwarding
-
-  pcType wb_pc;             // Retained for tracking; not used by completion logic
-  logic wb_jumpTaken;
-
   program_counter program_counter (
     .clk(clk),
     .rst_n(rst_n),
     .clear(clear),
     .running(running),
-    .stall(stall),
+    .stall(1'b0),              // no load-use stall in the 3-stage pipeline
     .jumpTaken(ex_jumpTaken),
     .jumpTarget(ex_jumpTarget),
     .pc(pc),
@@ -105,7 +95,7 @@ module pipelined_datapath (
     .wEnable(imem_we && !running),
     .wAddr(spi_wAddr),
     .wData(spi_wData),
-    .rEnable(running && !stall && fetchValid),
+    .rEnable(running && fetchValid),
     .rAddr(pc),
     .rData(id_instr)
   );
@@ -118,7 +108,7 @@ module pipelined_datapath (
     else if (running) begin
       if (flush)
         id_valid <= 1'b0;
-      else if (!stall)
+      else
         id_valid <= fetchValid;
     end
   end
@@ -148,9 +138,9 @@ module pipelined_datapath (
   regFile register_file (
     .clk(clk),
     .rst_n(rst_n),
-    .wEnable(running && wb_valid && wb_regWrite),
-    .wAddr(wb_regDest),
-    .wData(wb_data),
+    .wEnable(running && ex_valid && ex_regWrite),   // written back at the end of EX
+    .wAddr(ex_regDest),
+    .wData(ex_result),
     .rAddr1(regReadAddr1),
     .rAddr2(regReadAddr2),
     .rData1(id_opA),
@@ -160,7 +150,6 @@ module pipelined_datapath (
   );
 
   hazard_unit hazard_unit (
-    .id_valid(id_valid),
     .id_rA(regReadAddr1),
     .id_rB(regReadAddr2),
     .id_usesA(id_usesA),
@@ -169,73 +158,40 @@ module pipelined_datapath (
     .ex_valid(ex_valid),
     .ex_rd(ex_regDest),
     .ex_regWrite(ex_regWrite),
-    .ex_memRead(ex_memRead),
     .ex_jumpTaken(ex_jumpTaken),
 
-    .wb_valid(wb_valid),
-    .wb_rd(wb_regDest),
-    .wb_regWrite(wb_regWrite),
-
-    .fwdA_fromEX(fwdA_fromEX),
-    .fwdA_fromWB(fwdA_fromWB),
-    .fwdB_fromEX(fwdB_fromEX),
-    .fwdB_fromWB(fwdB_fromWB),
-    .stall(stall),
+    .fwdA(fwdA),
+    .fwdB(fwdB),
     .flush(flush)
   );
 
-  // EX holds the newer result, so it has priority over WB.
-  always_comb begin
-    if (fwdA_fromEX)
-      forward_opA = ex_ALUOut;
-    else if (fwdA_fromWB)
-      forward_opA = wb_data;
-    else
-      forward_opA = id_opA;
-
-    if (fwdB_fromEX)
-      forward_opB = ex_ALUOut;
-    else if (fwdB_fromWB)
-      forward_opB = wb_data;
-    else
-      forward_opB = id_opB;
-  end
+  // EX is the only older stage, its result (ALU or load) is written at the end of this cycle
+  assign forward_opA = fwdA ? ex_result : id_opA;
+  assign forward_opB = fwdB ? ex_result : id_opB;
 
   // Carry each instruction's address alongside its data and controls.
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       id_pc <= '0;
       ex_pc <= '0;
-      wb_pc <= '0;
     end
     else if (clear) begin
       id_pc <= '0;
       ex_pc <= '0;
-      wb_pc <= '0;
     end
     else if (running) begin
-      if (!stall)
-        id_pc <= pc;
-
+      id_pc <= pc;
       ex_pc <= id_pc;
-      wb_pc <= ex_pc;
     end
   end
 
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
+    if (!rst_n)
       ex_valid <= 1'b0;
-      wb_valid <= 1'b0;
-    end
-    else if (clear) begin
+    else if (clear)
       ex_valid <= 1'b0;
-      wb_valid <= 1'b0;
-    end
     else if (running) begin
-      // Older instructions keep advancing while ID waits or is flushed.
-      wb_valid <= ex_valid;
-
-      if (stall || flush)
+      if (flush)
         ex_valid <= 1'b0;
       else
         ex_valid <= id_valid;
@@ -256,15 +212,9 @@ module pipelined_datapath (
       ex_isJE <= 1'b0;
       ex_isJL <= 1'b0;
       ex_offset <= '0;
-
-      wb_result <= 8'h00;
-      wb_regDest <= 2'b00;
-      wb_regWrite <= 1'b0;
-      wb_memRead <= 1'b0;
-      wb_jumpTaken <= 1'b0;
     end
-    else if (running) begin
-      // ID -> EX
+    else begin
+      // ID -> EX, free-running: ex_valid decides whether these do anything
       ex_opA <= forward_opA;
       ex_opB <= regImm ? {6'b0, immediate} : forward_opB;
       ex_ALUsel <= id_ALUsel;
@@ -277,13 +227,6 @@ module pipelined_datapath (
       ex_isJE <= id_isJE;
       ex_isJL <= id_isJL;
       ex_offset <= id_instr[3:0];
-
-      // EX -> WB
-      wb_result <= ex_ALUOut;
-      wb_regDest <= ex_regDest;
-      wb_regWrite <= ex_regWrite;
-      wb_memRead <= ex_memRead;
-      wb_jumpTaken <= ex_jumpTaken;
     end
   end
 
@@ -317,8 +260,9 @@ module pipelined_datapath (
   assign ex_jumpTaken = running && ex_valid &&
                        ((ex_isJE && eq) || (ex_isJL && lt));
 
-  // A branch uses its own saved PC. A 2-bit target wraps modulo 4.
-  assign ex_jumpTarget = ex_pc + 1 + $signed(ex_offset);
+  // A branch uses its own saved PC. A 2-bit target wraps modulo 4,
+  // so only the low 2 offset bits matter.
+  assign ex_jumpTarget = ex_pc + 2'd1 + ex_offset[1:0];
 
   // CPU owns the memory write port while running; SPI owns it otherwise.
   assign dmem_wEnable = (!running && dmem_we) ||
@@ -334,17 +278,17 @@ module pipelined_datapath (
     .wAddr(dmem_wAddr),
     .wData(dmem_wData),
     .rAddr(ex_opB[1:0]),
-    .rData(wb_memData),
+    .rData(ex_memData),
     .rbIdx(rbIdx),
     .rbData(dmem_rbData)
   );
 
-  // The memory read register supplies load data during WB.
+  // The memory's combinational read supplies load data during EX.
   // Use this same selected value for both writing and forwarding.
-  assign wb_data = wb_memRead ? wb_memData : wb_result;
+  assign ex_result = ex_memRead ? ex_memData : ex_ALUOut;
 
   // Finish only after fetching stops and the pipeline drains.
   assign end_of_program = running && !fetchValid &&
-                         !id_valid && !ex_valid && !wb_valid;
+                         !id_valid && !ex_valid;
 
 endmodule

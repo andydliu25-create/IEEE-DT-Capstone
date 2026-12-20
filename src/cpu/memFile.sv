@@ -1,9 +1,8 @@
 import cpuPkg::*;
 
-// data memory (EX / WB stage)
+// data memory (EX stage)
 // 4 words x 8 bits, LW reads it, SW writes it, SPI preloads/reads-back
-// rData is registered --> LW sends the address in EX and gets the data in WB
-// rData updates every cycle (old skipped write cycles), new readback port for SPI
+// rData is combinational --> LW sends the address and gets the data in the same cycle (EX)
 module memFile (
     input logic clk,
     input logic rst_n,
@@ -11,7 +10,7 @@ module memFile (
     input regIdxAddr wAddr,       // write address
     input regType wData,          // write data
     input regIdxAddr rAddr,       // LW address in EX --> R[Rm][1:0]
-    output regType rData,         // registered --> data for the LW now in WB
+    output regType rData,         // combinational --> data for the LW now in EX
     input regIdxAddr rbIdx,       // SPI readback index
     output regType rbData         // combinational --> memory[rbIdx] for SPI readback
 );
@@ -23,16 +22,16 @@ module memFile (
             for (int k = 0; k < 4; k++) begin
                 memory[k] <= '0;
             end
-            rData <= '0;
         end
         else begin
             if (wEnable) begin
                 memory[wAddr] <= wData;
             end
-            // read every cycle, no enable --> a same-edge write to rAddr gives the old value
-            rData <= memory[rAddr];
         end
     end
+
+    // LW read --> no clock, a write this cycle only shows up after the edge
+    assign rData = memory[rAddr];
 
     // SPI readback --> no clock, the byte is ready as soon as rbIdx changes
     assign rbData = memory[rbIdx];

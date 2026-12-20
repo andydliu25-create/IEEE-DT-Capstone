@@ -11,7 +11,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 An 8-bit CPU with a custom ISA, loaded and run over SPI.
 
-**Core.** 4-stage pipeline (IF, ID, EX, WB) with 4 registers (R0-R3), 4 instruction slots (IMEM) and 4 data words (DMEM), all 8 bits. Hazards are handled in hardware: EX/WB forwarding, a one-cycle stall for load-use, and a 2-instruction flush on a taken jump (jumps resolve in EX). A program runs from slot 0 and ends when slot 3 retires without a taken jump.
+**Core.** 3-stage pipeline (IF, ID, EX) with 4 registers (R0-R3), 4 instruction slots (IMEM) and 4 data words (DMEM), all 8 bits. Every result, loads included, is written back at the end of EX. Hazards are handled in hardware: EX-to-ID forwarding, so dependent instructions never stall (loads included), and a 2-instruction flush on a taken jump (jumps resolve in EX). A program runs from slot 0 and ends when slot 3 completes without a taken jump.
 
 **ISA.** Every instruction is 8 bits: opcode in `[7:4]`, operands in `[3:0]`.
 

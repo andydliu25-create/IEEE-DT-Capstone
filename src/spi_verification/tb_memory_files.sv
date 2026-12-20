@@ -67,7 +67,8 @@ module tb_memory_files;
 
     // check a full system clock cycle. the register reads and both spi
     // readback ports are combinational, while the normal dmem read is
-    // registered, so we need to check both sides of the rising clk edge.
+    // combinational too (3-stage pipeline, LW reads in EX), but writes land
+    // on the rising edge, so we still check both sides of the clk edge.
     task automatic step_cycle(
         input logic rwe,
         input logic [1:0] rwa,
@@ -78,7 +79,6 @@ module tb_memory_files;
         input logic [7:0] mwd,
         input logic [1:0] mra, mback
     );
-        logic [7:0] next_load;
         begin
             @(negedge clk);
             cycle_no = cycle_no + 1;
@@ -97,20 +97,22 @@ module tb_memory_files;
             dm_raddr = mra;
             dm_rbidx = mback;
 
+            // the dmem load read is combinational --> it shows the
+            // current contents of the selected slot right away.
+            expected_load = expected_mem[mra];
+
             #1; // give combinational outputs time to settle
             check_outputs("before posedge");
 
-            // a simultaneous read/write to the same dmem slot gets the
-            // old value on rdata. rbdata gets the new value after the edge.
-            // save the old contents before changing our expected memory.
-            next_load = expected_mem[mra];
-
+            // a simultaneous read/write to the same dmem slot: rdata and
+            // rbdata both show the old value before the edge and the new
+            // value after it.
             @(posedge clk);
             if (rwe)
                 expected_reg[rwa] = rwd;
             if (mwe)
                 expected_mem[mwa] = mwd;
-            expected_load = next_load;
+            expected_load = expected_mem[mra];
 
             #1; // nonblocking assignments in the dut have now taken effect
             check_outputs("after posedge");
@@ -208,15 +210,15 @@ module tb_memory_files;
         // explicitly read the same slot we're writing to. for the
         // register file, raw read ports see the old value before clk
         // and the new value after clk (forwarding is outside this module).
-        // for dmem, the registered read still gets the old value on
-        // this edge, while the combinational readback gets the new one.
+        // dmem works the same way: both the load read and the readback
+        // see the old value before clk and the new value after clk.
         step_cycle(1, 2, 8'hC7, 2, 2, 2, 1, 2, 8'hD6, 2, 2);
         step_cycle(0, 2, 8'h00, 2, 2, 2, 0, 2, 8'h00, 2, 2);
         $display("PASS: same-address read/write behavior");
 
         // store to one address while loading a different address,
         // then load what we just stored on the following clock.
-        // this also checks that writes don't block the registered read.
+        // this also checks that writes don't block the load read.
         step_cycle(1, 0, 8'h56, 0, 3, 3, 1, 0, 8'h92, 1, 0);
         step_cycle(0, 0, 8'h00, 0, 3, 0, 0, 0, 8'h00, 0, 1);
         $display("PASS: concurrent read/write and store followed by load");
@@ -236,7 +238,7 @@ module tb_memory_files;
 
         // reset again after the arrays have been populated, so we know
         // the reset actually clears stored data and the dmem read output.
-        // select slot 2 before reset, so the registered dmem read is
+        // select slot 2 before reset, so the dmem load read is
         // nonzero as well (slot 2 ended up storing 0x01 in the sweep).
         step_cycle(0, 0, 8'h00, 2, 1, 3, 0, 0, 8'h00, 2, 3);
         reset_and_check();

@@ -3,7 +3,7 @@ project:
   title:        "8-bit Pipelined CPU"      # Project title
   author:       "Team Lucky Charms"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "4-stage pipelined 8-bit CPU with a custom ISA, loaded and run over SPI"      # One line description of what your project does
+  description:  "3-stage pipelined 8-bit CPU with a custom ISA, loaded and run over SPI"      # One line description of what your project does
   language:     "SystemVerilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     50000000      # Clock frequency in Hz (or 0 if not applicable)
 

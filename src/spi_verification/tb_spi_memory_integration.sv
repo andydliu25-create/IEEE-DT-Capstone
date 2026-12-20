@@ -256,8 +256,9 @@ module tb_spi_memory_integration;
         end
     endtask
 
-    // use the actual registered load data from memfile. the next clock
-    // is when the load value should be available to write back.
+    // use the actual load data from memfile. the read is combinational
+    // (LW finishes in EX), so the value is ready in the same cycle; it is
+    // sampled just after the clock edge, before write back.
     task automatic cpu_load(input logic [1:0] addr,
                             input logic [7:0] expected,
                             output logic [7:0] data);
@@ -267,7 +268,7 @@ module tb_spi_memory_integration;
             @(posedge clk);
             #1;
             data = cpu_load_data;
-            check_byte("CPU registered load", data, expected);
+            check_byte("CPU load", data, expected);
         end
     endtask
 
@@ -368,7 +369,7 @@ module tb_spi_memory_integration;
         spi_read(8'h12, 8'hD6);
         spi_read(8'h21, 8'hC7);
 
-        // read the newly stored byte using the registered cpu load port,
+        // read the newly stored byte using the cpu load port,
         // then feed that exact value into the register writeback port.
         cpu_load(2, 8'hD6, load_value);
         cpu_writeback(3, load_value);
