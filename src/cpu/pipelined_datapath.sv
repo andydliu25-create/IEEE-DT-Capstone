@@ -142,11 +142,9 @@ module pipelined_datapath (
     .wAddr(ex_regDest),
     .wData(ex_result),
     .rAddr1(regReadAddr1),
-    .rAddr2(regReadAddr2),
+    .rAddr2(running ? regReadAddr2 : rbIdx),   // not running --> SPI readback uses port 2
     .rData1(id_opA),
-    .rData2(id_opB),
-    .rbIdx(rbIdx),
-    .rbData(reg_rbData)
+    .rData2(id_opB)
   );
 
   hazard_unit hazard_unit (
@@ -277,15 +275,17 @@ module pipelined_datapath (
     .wEnable(dmem_wEnable),
     .wAddr(dmem_wAddr),
     .wData(dmem_wData),
-    .rAddr(ex_opB[1:0]),
-    .rData(ex_memData),
-    .rbIdx(rbIdx),
-    .rbData(dmem_rbData)
+    .rAddr(running ? ex_opB[1:0] : rbIdx),     // not running --> SPI readback uses the LW port
+    .rData(ex_memData)
   );
 
   // The memory's combinational read supplies load data during EX.
   // Use this same selected value for both writing and forwarding.
   assign ex_result = ex_memRead ? ex_memData : ex_ALUOut;
+
+  // SPI readback shares the CPU read ports --> only valid when not running
+  assign reg_rbData = id_opB;
+  assign dmem_rbData = ex_memData;
 
   // Finish only after fetching stops and the pipeline drains.
   assign end_of_program = running && !fetchValid &&

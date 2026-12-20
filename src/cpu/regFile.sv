@@ -1,7 +1,7 @@
 import cpuPkg::*;
 
 // register file (ID / WB stage)
-// R0-R3 x 8 bits, ID reads two operands, WB writes one result, SPI reads any register back
+// R0-R3 x 8 bits, ID reads two operands, WB writes one result, SPI reads back through port 2 when not running
 // instructFile (regIdx1 = rAddr1, outData1 = rData1, writeIdx = wAddr, writeData = wData)
 module regFile (
     input logic clk,
@@ -12,9 +12,7 @@ module regFile (
     input regIdxAddr rAddr1,      // instr[3:2]
     output regType rData1,        // operand A for ID
     input regIdxAddr rAddr2,      // instr[1:0]
-    output regType rData2,        // operand B for ID
-    input regIdxAddr rbIdx,       // SPI readback index
-    output regType rbData         // R[rbIdx] for SPI readback
+    output regType rData2         // operand B for ID, also SPI readback when not running
 );
 
     regType register [0:3];
@@ -23,7 +21,6 @@ module regFile (
     // (WB --> ID forwarding in the datapath covers that case, so no write-through here)
     assign rData1 = register[rAddr1];
     assign rData2 = register[rAddr2];
-    assign rbData = register[rbIdx];
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
