@@ -29,7 +29,16 @@ module regFile (
     assign selA[3] = (rAddr1 == 2'd3);
     assign rData1 = ({8{selA[0]}} & register[0]) | ({8{selA[1]}} & register[1]) |
                     ({8{selA[2]}} & register[2]) | ({8{selA[3]}} & register[3]);
-    assign rData2 = register[rAddr2];
+    // Keep the second read port out of a large inferred indexed mux.  Port 2
+    // is used both by the CPU operand-B path and by SPI readback, so its
+    // address bits otherwise acquire a high fanout across the mux tree.
+    logic [3:0] selB;
+    assign selB[0] = (rAddr2 == 2'd0);
+    assign selB[1] = (rAddr2 == 2'd1);
+    assign selB[2] = (rAddr2 == 2'd2);
+    assign selB[3] = (rAddr2 == 2'd3);
+    assign rData2 = ({8{selB[0]}} & register[0]) | ({8{selB[1]}} & register[1]) |
+                    ({8{selB[2]}} & register[2]) | ({8{selB[3]}} & register[3]);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

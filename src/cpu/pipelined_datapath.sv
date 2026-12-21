@@ -275,7 +275,9 @@ module pipelined_datapath (
 
   assign dmem_wEnable = (!running && dmem_we) || cpu_memWrite;
 
-  assign dmem_wAddr = running ? ex_opB[1:0] : spi_wAddr;
+  // Use the local write transaction as the mux select.  This keeps the
+  // address mux off the global running net, just as dmem_wData is above.
+  assign dmem_wAddr = cpu_memWrite ? ex_opB[1:0] : spi_wAddr;
   assign dmem_wData = cpu_memWrite ? ex_opA : spi_wData;
 
   memFile memory_file (
