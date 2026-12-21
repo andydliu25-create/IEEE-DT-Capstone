@@ -36,9 +36,10 @@ module cpuTop (
         .rst_n(rst_n),
         .running(running),
         .clear(clear),
-        // SPI can only change the program or DMEM while the CPU is stopped
-        .imem_we(imem_we && !running),
-        .dmem_we(dmem_we && !running),
+        // PHYSICAL DESIGN: removed the duplicate !running gate on imem_we / dmem_we (max-slew fix)
+        // SPI can only change the program or DMEM while the CPU is stopped (gated with !running in the datapath)
+        .imem_we(imem_we),
+        .dmem_we(dmem_we),
         .spi_wAddr(wr_addr[1:0]),
         .spi_wData(wr_data),
         .rbIdx(rb_sel[1:0]),

@@ -28,7 +28,8 @@ module program_counter (
             pc <= '0;
             fetchStopped <= 1'b0;
         end
-        else if (running && jumpTaken) begin
+        // PHYSICAL DESIGN: dropped running from the jump branch to cut fanout on running (max-slew fix)
+        else if (jumpTaken) begin   // jumpTaken already needs ex_valid, which is only 1 while running
             // jump --> go to the target and start fetching again, even if fetch had stopped
             pc <= jumpTarget;
             fetchStopped <= 1'b0;

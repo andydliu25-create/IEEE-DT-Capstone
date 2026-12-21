@@ -138,7 +138,8 @@ module pipelined_datapath (
   regFile register_file (
     .clk(clk),
     .rst_n(rst_n),
-    .wEnable(running && ex_valid && ex_regWrite),   // written back at the end of EX
+    // PHYSICAL DESIGN: dropped running from the write enable to cut fanout on running (max-slew fix)
+    .wEnable(ex_valid && ex_regWrite),   // written back at the end of EX (ex_valid is only 1 while running)
     .wAddr(ex_regDest),
     .wData(ex_result),
     .rAddr1(regReadAddr1),
@@ -249,25 +250,33 @@ module pipelined_datapath (
       eq <= 1'b0;
       lt <= 1'b0;
     end
-    else if (running && ex_valid && ex_flagWrite) begin
+    // PHYSICAL DESIGN: dropped running from the flag update to cut fanout on running (max-slew fix)
+    else if (ex_valid && ex_flagWrite) begin
       eq <= alu_eq;
       lt <= alu_lt;
     end
   end
 
-  assign ex_jumpTaken = running && ex_valid &&
-                       ((ex_isJE && eq) || (ex_isJL && lt));
+  // PHYSICAL DESIGN: dropped running from the jump check to cut fanout on running (max-slew fix)
+  // ex_valid only holds while running (cleared by START, frozen at 0 after end_of_program)
+  // --> no running gate needed here or on the EX writes, which keeps fanout off running
+  assign ex_jumpTaken = ex_valid && ((ex_isJE && eq) || (ex_isJL && lt));
 
   // A branch uses its own saved PC. A 2-bit target wraps modulo 4,
   // so only the low 2 offset bits matter.
   assign ex_jumpTarget = ex_pc + 2'd1 + ex_offset[1:0];
 
   // CPU owns the memory write port while running; SPI owns it otherwise.
-  assign dmem_wEnable = (!running && dmem_we) ||
-                        (running && ex_valid && ex_memWrite);
+  // PHYSICAL DESIGN: cpu_memWrite selects the DMEM write data instead of running (max-slew fix)
+  // cpu_memWrite --> SW in EX, only possible while running, so it can pick the write data too
+  // (spreads the 8 data-mux selects off running)
+  logic cpu_memWrite;
+  assign cpu_memWrite = ex_valid && ex_memWrite;
+
+  assign dmem_wEnable = (!running && dmem_we) || cpu_memWrite;
 
   assign dmem_wAddr = running ? ex_opB[1:0] : spi_wAddr;
-  assign dmem_wData = running ? ex_opA : spi_wData;
+  assign dmem_wData = cpu_memWrite ? ex_opA : spi_wData;
 
   memFile memory_file (
     .clk(clk),

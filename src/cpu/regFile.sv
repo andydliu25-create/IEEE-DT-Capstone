@@ -19,7 +19,16 @@ module regFile (
 
     // reads --> no clock, a value written this cycle only shows up after the edge
     // (WB --> ID forwarding in the datapath covers that case, so no write-through here)
-    assign rData1 = register[rAddr1];
+    // PHYSICAL DESIGN: one-hot decode on read port A cuts the fanout on id_rA[1] (max-slew fix)
+    // port A --> decode rAddr1 once into 4 one-hot selects, then AND-OR the words
+    // each address bit only drives the decoder instead of all 8 bit muxes (slew fix on id_rA)
+    logic [3:0] selA;
+    assign selA[0] = (rAddr1 == 2'd0);
+    assign selA[1] = (rAddr1 == 2'd1);
+    assign selA[2] = (rAddr1 == 2'd2);
+    assign selA[3] = (rAddr1 == 2'd3);
+    assign rData1 = ({8{selA[0]}} & register[0]) | ({8{selA[1]}} & register[1]) |
+                    ({8{selA[2]}} & register[2]) | ({8{selA[3]}} & register[3]);
     assign rData2 = register[rAddr2];
 
     always_ff @(posedge clk or negedge rst_n) begin
