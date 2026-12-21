@@ -17,12 +17,12 @@ class CPU_Program_Builder;
     this.num_words = 0;
   endfunction
 
-  function void addInstruction(logic [7:0] instruction);
+  function void addInstruction(logic [7:0] instr);
     if(this.num_words < 4) begin
-       this.Program[this.num_words] = instruction;
+       this.Program[this.num_words] = instr;
        this.num_words++;
     end
-    else $fatal(1, "Insufficient space - Instruction File cannot add another instruction.");
+    else $fatal(1, "Insufficient space - Instruction File cannot add another instr.");
   endfunction
 
   function void buildArithmeticTest();
