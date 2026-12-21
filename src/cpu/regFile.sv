@@ -1,24 +1,45 @@
 import cpuPkg::*;
 
-module regFile(
-    input  logic clk, wEnable, reset,
-    input  logic [7:0] writeData,
-    input  regIdxAddr regIdx1,
-    input  regIdxAddr regIdx2,
-    input  regIdxAddr writeIdx,
-    output logic [7:0] outData1,
-    output logic [7:0] outData2
+// register file (ID / WB stage)
+// R0-R3 x 8 bits, ID reads two operands, WB writes one result, SPI reads back through port 2 when not running
+// instructFile (regIdx1 = rAddr1, outData1 = rData1, writeIdx = wAddr, writeData = wData)
+module regFile (
+    input logic clk,
+    input logic rst_n,
+    input logic wEnable,          // WB write, already gated with wb_valid and running in datapath
+    input regIdxAddr wAddr,       // Rd
+    input regType wData,          // ALU result / LW data
+    input regIdxAddr rAddr1,      // instr[3:2]
+    output regType rData1,        // operand A for ID
+    input regIdxAddr rAddr2,      // instr[1:0]
+    output regType rData2         // operand B for ID, also SPI readback when not running
 );
-    logic [7:0] register [0:3];
 
-    assign outData1 = register[regIdx1];
-    assign outData2 = register[regIdx2];
+    regType register [0:3];
 
-    always_ff @(posedge clk or negedge reset) begin
-        if (!reset)
-            register <= '{default: 0};
-        else if (wEnable)
-            register[writeIdx] <= writeData;
+    // reads --> no clock, a value written this cycle only shows up after the edge
+    // (WB --> ID forwarding in the datapath covers that case, so no write-through here)
+    // PHYSICAL DESIGN: one-hot decode on read port A cuts the fanout on id_rA[1] (max-slew fix)
+    // port A --> decode rAddr1 once into 4 one-hot selects, then AND-OR the words
+    // each address bit only drives the decoder instead of all 8 bit muxes (slew fix on id_rA)
+    logic [3:0] selA;
+    assign selA[0] = (rAddr1 == 2'd0);
+    assign selA[1] = (rAddr1 == 2'd1);
+    assign selA[2] = (rAddr1 == 2'd2);
+    assign selA[3] = (rAddr1 == 2'd3);
+    assign rData1 = ({8{selA[0]}} & register[0]) | ({8{selA[1]}} & register[1]) |
+                    ({8{selA[2]}} & register[2]) | ({8{selA[3]}} & register[3]);
+    assign rData2 = register[rAddr2];
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            for (int k = 0; k < 4; k++) begin
+                register[k] <= '0;
+            end
+        end
+        else if (wEnable) begin
+            register[wAddr] <= wData;
+        end
     end
 
 endmodule

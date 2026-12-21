@@ -1,20 +1,34 @@
 import cpuPkg::*;
 
-module memFile(
-    input logic clk, reset, wEnable,
-    input regIdxAddr idx,
-    input regType wData,
-    output regType rData
+// data memory (EX stage)
+// 4 words x 8 bits, LW reads it, SW writes it, SPI preloads/reads-back
+// rData is combinational --> LW sends the address and gets the data in the same cycle (EX)
+module memFile (
+    input logic clk,
+    input logic rst_n,
+    input logic wEnable,          // SW in EX, or SPI write when not running (muxed in datapath)
+    input regIdxAddr wAddr,       // write address
+    input regType wData,          // write data
+    input regIdxAddr rAddr,       // LW address in EX --> R[Rm][1:0]
+    output regType rData          // combinational --> LW data in EX, SPI readback when not running
 );
 
     regType memory [0:3];
 
-    always_ff @(posedge clk or negedge reset) begin
-        if(!reset) memory <= '{default: 0};
-        else if(wEnable) memory[idx] <= wData;
-        else rData <= memory[idx];
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            for (int k = 0; k < 4; k++) begin
+                memory[k] <= '0;
+            end
+        end
+        else begin
+            if (wEnable) begin
+                memory[wAddr] <= wData;
+            end
+        end
     end
 
+    // LW read --> no clock, a write this cycle only shows up after the edge
+    assign rData = memory[rAddr];
 
 endmodule
-
