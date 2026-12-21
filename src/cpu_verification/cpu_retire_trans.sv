@@ -3,11 +3,12 @@ import cpuPkg::*;
 
 class cpu_retire_trans;
     // Current instruction: PC & instruction
-    logic [7:0] currPC, currInstruct;
+    logic [7:0] currInstruct;
     cpu_op InstructOp;
 
     // Next Instruction PC
-    logic [7:0] nextPC;
+    logic [1:0] nextPC, currPC;
+    logic branchTaken, nextPCValid;
 
     // Register write - reg idx, data
     logic [1:0] rs, rd;
@@ -26,8 +27,12 @@ class cpu_retire_trans;
 
 
 
-    function new(logic [7:0] currPC, logic [7:0] currInstruct, logic [7:0] nextPC, logic [1:0] rs, logic [1:0] rd, 
-    logic [7:0] rsValue, logic [7:0] rdResult, logic [1:0] memAddr, logic [7:0] memData, logic eq, logic lt);
+
+
+
+
+    function new(logic [1:0] currPC, logic [7:0] currInstruct, logic [1:0] nextPC, logic [1:0] rs, logic [1:0] rd, 
+    logic [7:0] rsValue, logic [7:0] rdResult, logic [1:0] memAddr, logic [7:0] memData, logic eq, logic lt, logic memWriteFlag, logic regWriteFlag, logic branchTaken, logic nextPCValid);
       this.currPC = currPC;
       this.currInstruct = currInstruct;
       this.nextPC = nextPC;
@@ -38,6 +43,10 @@ class cpu_retire_trans;
       this.memAddr = memAddr;
       this.memData = memData;
       this.InstructOp   = decodeInstruction();
+      this.memWriteFlag = memWriteFlag;
+      this.regWriteFlag = regWriteFlag;
+      this.branchTaken = branchTaken;
+      this.nextPCValid = nextPCValid;
 
       this.eq = eq;
       this.lt = lt;
@@ -45,11 +54,10 @@ class cpu_retire_trans;
       nextID++;
     endfunction
 
+    
+
     function cpu_op decodeInstruction();
       cpu_op tempInstruct;
-
-      this.regWriteFlag = 1'b1;
-      this.memWriteFlag = 1'b0;
 
       case(this.currInstruct[7:4])
         4'b0001: tempInstruct = ADD;
@@ -65,8 +73,6 @@ class cpu_retire_trans;
         4'b1110: tempInstruct = LW;
         4'b1111: begin
           tempInstruct = SW;
-          this.regWriteFlag = 1'b0;
-          this.memWriteFlag = 1'b1;
         end
         4'b0000: tempInstruct = CMP;
         4'b0110: tempInstruct = JE;
@@ -75,8 +81,6 @@ class cpu_retire_trans;
           if(currInstruct[1:0] != 2'b11) tempInstruct = SHIFT;
           else begin
             tempInstruct = NOP;
-            memWriteFlag = 1'b0;
-            regWriteFlag = 1'b0;
           end
         end
         default: tempInstruct = ILLEGAL;
@@ -86,7 +90,7 @@ class cpu_retire_trans;
     endfunction
 
     function cpu_retire_trans copy();
-      cpu_retire_trans a = new(this.currPC, this.currInstruct, this.nextPC, this.rs, this.rd, this.rsValue, this.rdResult, this.memAddr, this.memData, this.eq, this.lt);
+      cpu_retire_trans a = new(this.currPC, this.currInstruct, this.nextPC, this.rs, this.rd, this.rsValue, this.rdResult, this.memAddr, this.memData, this.eq, this.lt, this.memWriteFlag, this.regWriteFlag, this.branchTaken, this.nextPCValid);
       return a;
     endfunction
 
@@ -103,6 +107,9 @@ class cpu_retire_trans;
       end
       else if(InstructOp == JE || InstructOp == JL) begin
         $display("The next instruction Program Counter is %0h.", nextPC);
+      end
+      else if(InstructOp == NOP) begin
+        $display("NOP executed. TransID: %0d", ID);
       end
       else begin
         $display("For instruction %s, transID %0d, the result %0h is stored at register index %0d.", InstructOp.name(), ID, rdResult, rd);

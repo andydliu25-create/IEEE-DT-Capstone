@@ -1,6 +1,6 @@
 #include "svdpi.h"
-#include <stdint.h>
-#include <stdbool.h>
+#include <cstdint>
+#include <iostream>
 
 
 static uint8_t ref_registers[4];
@@ -8,13 +8,16 @@ static uint8_t ref_data_memory[4];
 static uint8_t expectedPC;
 static svBit refEQ;
 static svBit refLT;
+static bool refDone;
 int executedInstructs;
 
-void resetReferenceModel() {
+extern "C" void resetReferenceModel() {
     for(int i = 0; i < 4; i++) {
         ref_registers[i] = 0;
         ref_data_memory[i] = 0;
     }
+
+    refDone = false;
 
     expectedPC = 0;
 
@@ -24,11 +27,27 @@ void resetReferenceModel() {
     refLT = 0;
 }
 
-int instructionCount() {
+extern "C" void startReferenceModel() {
+  expectedPC = 0;
+  executedInstructs = 0; 
+  refEQ = 0;
+  refLT = 0;
+  refDone = false;
+
+}
+
+extern "C" int preloadDataMemory(unsigned char addr, unsigned char data) {
+  if(addr > 3) return -1;
+  ref_data_memory[addr] = data;
+
+  return 0;
+}
+
+extern "C" int instructionCount() {
     return executedInstructs;
 }
 
-int processInstruct(unsigned char retiredPC,
+extern "C" int processInstruct(unsigned char retiredPC,
     unsigned char raw_instruction,
     unsigned char *expNextPC,
     svBit         *expRegWriteFlag,
@@ -37,12 +56,21 @@ int processInstruct(unsigned char retiredPC,
     svBit         *expMemWriteFlag,
     unsigned char *expMemAddr,
     unsigned char *expMemData,
-    svBit *expDone) {
-    
+    svBit *expDone, 
+    svBit *expEQ,
+    svBit *expLT,
+    svBit *expBranchTaken) {
+
+    if(refDone) return -2;
     if(retiredPC != expectedPC) return -1;
 
+
     uint8_t opcode = raw_instruction >> 4;
-    uint8_t operands = raw_instruction & (15 << 4);
+    uint8_t operands = raw_instruction & 15;
+
+    int offset = operands;
+
+    if(offset & 0x08) offset -= 16;
 
     uint8_t rd = (raw_instruction >> 2) & 3;
     uint8_t rsImm = raw_instruction & 3;
@@ -118,12 +146,13 @@ int processInstruct(unsigned char retiredPC,
           *expRegWriteFlag = 1;
           break;
         case 8:
-          if(rsImm == 3) {
-            *expDone = 1;
-            tempNextPC = expectedPC;
-            break;
-          }
-          else if(rsImm == 0) ref_registers[rd] <<= 1;
+          if(rsImm == 3) break;
+          //if(rsImm == 3) {
+            //*expDone = 1;
+            //tempNextPC = expectedPC;
+            //break;
+          //}
+          if(rsImm == 0) ref_registers[rd] <<= 1;
           else if(rsImm == 1) ref_registers[rd] >>= 1;
           else if(rsImm == 2) ref_registers[rd] = (uint8_t)((int8_t)(ref_registers[rd]) >> 1);
           *expDestReg = rd;
@@ -149,25 +178,30 @@ int processInstruct(unsigned char retiredPC,
         case 6: // JE
             if (refEQ) {
                 branchTaken = true;
-                tempNextPC = raw_instruction & 7;
+                tempNextPC = (retiredPC + 1 + offset) & 0x03;
             }
             break;
         case 7: // JL
             if (refLT) {
                 branchTaken = true;
-                tempNextPC = raw_instruction & 7;
+                tempNextPC = (retiredPC + 1 + offset) & 0x03;
             }
             break;
         
     }
 
-    if(retiredPC == 7 && branchTaken == 0) {
+    if(retiredPC == 3 && !branchTaken) {
         *expDone = 1;
+        refDone = true;
         tempNextPC = retiredPC;
     }
     expectedPC = tempNextPC;
     *expNextPC = tempNextPC;
     executedInstructs++;
+
+    *expEQ = refEQ;
+    *expLT = refLT;
+    *expBranchTaken = branchTaken;
 
     return 0;
 }
