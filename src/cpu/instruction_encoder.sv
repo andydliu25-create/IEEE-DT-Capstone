@@ -67,18 +67,19 @@ package instruction_encoder;
 
    endfunction
 
-   function logic [7:0] encode_branch(logic [3:0] targetField, cpu_op instruction); // JE, JL
+   function logic [7:0] encode_branch(logic [3:0] offset, cpu_op instruction); // JE, JL
       logic [7:0] instruct;
 
-      instruct[3:0] = targetField;
+      instruct[3:0] = offset;
 
       case(instruction)
         JE: instruct[7:4] = 4'b0110;
         JL: instruct[7:4] = 4'b0111;
       endcase
-   endfunction
 
-   return instruct;
+      return instruct;
+   endfunction
+   
 endpackage
 
 
