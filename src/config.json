@@ -32,6 +32,8 @@
   "EXTRA_EXCLUDED_CELLS": ["sky130_fd_sc_hd__clkdlybuf4s*"],
   "DESIGN_REPAIR_MAX_SLEW_PCT": 55,
 
+  "CTS_MAX_CAP": 0.08,
+
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,
   "LINTER_INCLUDE_PDK_MODELS": 1,
