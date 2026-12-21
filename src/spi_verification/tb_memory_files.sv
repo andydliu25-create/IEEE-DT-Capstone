@@ -1,6 +1,9 @@
 `timescale 1ns/1ps
 
 // test the real regfile and memfile modules without the datapath.
+// spi readback has no port of its own anymore --> it shares regFile port 2 and the
+// memFile read port (muxed with running in the datapath), so the checks here cover
+// rData1, rData2 and the dmem rData only.
 // this way we can check their read/write timing separately from forwarding,
 // stalls, and the spi controller (those will need their own tests).
 module tb_memory_files;
@@ -13,33 +16,31 @@ module tb_memory_files;
     logic rf_we = 0;
     logic [1:0] rf_waddr = 0;
     logic [7:0] rf_wdata = 0;
-    logic [1:0] rf_ra = 0, rf_rbp = 0, rf_rbidx = 0;
-    wire [7:0] rf_a, rf_b, rf_rbdata;
+    logic [1:0] rf_ra = 0, rf_rbp = 0;
+    wire [7:0] rf_a, rf_b;
 
     // data memory ports
     logic dm_we = 0;
     logic [1:0] dm_waddr = 0;
     logic [7:0] dm_wdata = 0;
-    logic [1:0] dm_raddr = 0, dm_rbidx = 0;
-    wire [7:0] dm_rdata, dm_rbdata;
+    logic [1:0] dm_raddr = 0;
+    wire [7:0] dm_rdata;
 
     regFile dut_reg (
         .clk(clk), .rst_n(rst_n),
         .wEnable(rf_we), .wAddr(rf_waddr), .wData(rf_wdata),
         .rAddr1(rf_ra), .rData1(rf_a),
-        .rAddr2(rf_rbp), .rData2(rf_b),
-        .rbIdx(rf_rbidx), .rbData(rf_rbdata)
+        .rAddr2(rf_rbp), .rData2(rf_b)
     );
 
     memFile dut_mem (
         .clk(clk), .rst_n(rst_n),
         .wEnable(dm_we), .wAddr(dm_waddr), .wData(dm_wdata),
-        .rAddr(dm_raddr), .rData(dm_rdata),
-        .rbIdx(dm_rbidx), .rbData(dm_rbdata)
+        .rAddr(dm_raddr), .rData(dm_rdata)
     );
 
     // our expected values live here, not inside either dut. update them
-    // based on the inputs we're sending and compare all five output ports.
+    // based on the inputs we're sending and compare all three read ports.
     logic [7:0] expected_reg [0:3];
     logic [7:0] expected_mem [0:3];
     logic [7:0] expected_load;
@@ -59,25 +60,22 @@ module tb_memory_files;
         begin
             check_byte({phase, " reg rData1"}, rf_a, expected_reg[rf_ra]);
             check_byte({phase, " reg rData2"}, rf_b, expected_reg[rf_rbp]);
-            check_byte({phase, " reg rbData"}, rf_rbdata, expected_reg[rf_rbidx]);
             check_byte({phase, " mem rData"}, dm_rdata, expected_load);
-            check_byte({phase, " mem rbData"}, dm_rbdata, expected_mem[dm_rbidx]);
         end
     endtask
 
-    // check a full system clock cycle. the register reads and both spi
-    // readback ports are combinational, while the normal dmem read is
-    // combinational too (3-stage pipeline, LW reads in EX), but writes land
+    // check a full system clock cycle. the register reads are combinational,
+    // and the dmem read is combinational too (3-stage pipeline, LW reads in EX), but writes land
     // on the rising edge, so we still check both sides of the clk edge.
     task automatic step_cycle(
         input logic rwe,
         input logic [1:0] rwa,
         input logic [7:0] rwd,
-        input logic [1:0] ra, rb, rback,
+        input logic [1:0] ra, rb,
         input logic mwe,
         input logic [1:0] mwa,
         input logic [7:0] mwd,
-        input logic [1:0] mra, mback
+        input logic [1:0] mra
     );
         begin
             @(negedge clk);
@@ -90,12 +88,10 @@ module tb_memory_files;
             rf_wdata = rwd;
             rf_ra = ra;
             rf_rbp = rb;
-            rf_rbidx = rback;
             dm_we = mwe;
             dm_waddr = mwa;
             dm_wdata = mwd;
             dm_raddr = mra;
-            dm_rbidx = mback;
 
             // the dmem load read is combinational --> it shows the
             // current contents of the selected slot right away.
@@ -104,9 +100,8 @@ module tb_memory_files;
             #1; // give combinational outputs time to settle
             check_outputs("before posedge");
 
-            // a simultaneous read/write to the same dmem slot: rdata and
-            // rbdata both show the old value before the edge and the new
-            // value after it.
+            // a simultaneous read/write to the same dmem slot: rdata
+            // shows the old value before the edge and the new value after it.
             @(posedge clk);
             if (rwe)
                 expected_reg[rwa] = rwd;
@@ -146,8 +141,7 @@ module tb_memory_files;
             for (idx = 0; idx < 4; idx = idx + 1) begin
                 rf_ra = idx[1:0];
                 rf_rbp = idx[1:0];
-                rf_rbidx = idx[1:0];
-                dm_rbidx = idx[1:0];
+                dm_raddr = idx[1:0];
                 #1;
                 check_outputs("async reset");
             end
@@ -159,8 +153,7 @@ module tb_memory_files;
             for (idx = 0; idx < 4; idx = idx + 1) begin
                 rf_ra = idx[1:0];
                 rf_rbp = idx[1:0];
-                rf_rbidx = idx[1:0];
-                dm_rbidx = idx[1:0];
+                dm_raddr = idx[1:0];
                 #1;
                 check_outputs("reset with writes enabled");
             end
@@ -176,7 +169,7 @@ module tb_memory_files;
         end
     endtask
 
-    integer a, b, c, n;
+    integer a, b, n;
     initial begin
         $dumpfile("memory_files.vcd");
         $dumpvars(0, tb_memory_files);
@@ -187,22 +180,19 @@ module tb_memory_files;
         // fill all four locations with different values. r0 is writable
         // in this isa, so don't treat it like the zero register in risc-v.
         // each call has inputs for regfile first, then memfile.
-        step_cycle(1, 0, 8'hA5, 0, 1, 0, 1, 0, 8'h11, 0, 0);
-        step_cycle(1, 1, 8'h3C, 0, 1, 1, 1, 1, 8'h22, 1, 1);
-        step_cycle(1, 2, 8'h81, 2, 0, 2, 1, 2, 8'h33, 2, 2);
-        step_cycle(1, 3, 8'h7E, 3, 2, 3, 1, 3, 8'h44, 3, 3);
+        step_cycle(1, 0, 8'hA5, 0, 1, 1, 0, 8'h11, 0);
+        step_cycle(1, 1, 8'h3C, 0, 1, 1, 1, 8'h22, 1);
+        step_cycle(1, 2, 8'h81, 2, 0, 1, 2, 8'h33, 2);
+        step_cycle(1, 3, 8'h7E, 3, 2, 1, 3, 8'h44, 3);
 
-        // try every combination of the two operand addresses and the
-        // independent readback address. also vary the dmem read and
-        // readback address. we change write data too, but writes are off.
+        // try every combination of the two operand addresses, and vary
+        // the dmem read address. we change write data too, but writes are off.
         // nothing in either array should change just from reading it.
         for (a = 0; a < 4; a = a + 1) begin
             for (b = 0; b < 4; b = b + 1) begin
-                for (c = 0; c < 4; c = c + 1) begin
-                    step_cycle(0, b[1:0], 8'hFF,
-                               a[1:0], b[1:0], c[1:0],
-                               0, b[1:0], 8'hFF, a[1:0], c[1:0]);
-                end
+                step_cycle(0, b[1:0], 8'hFF,
+                           a[1:0], b[1:0],
+                           0, b[1:0], 8'hFF, a[1:0]);
             end
         end
         $display("PASS: all addresses, independent read ports, write disabled");
@@ -210,17 +200,17 @@ module tb_memory_files;
         // explicitly read the same slot we're writing to. for the
         // register file, raw read ports see the old value before clk
         // and the new value after clk (forwarding is outside this module).
-        // dmem works the same way: both the load read and the readback
-        // see the old value before clk and the new value after clk.
-        step_cycle(1, 2, 8'hC7, 2, 2, 2, 1, 2, 8'hD6, 2, 2);
-        step_cycle(0, 2, 8'h00, 2, 2, 2, 0, 2, 8'h00, 2, 2);
+        // dmem works the same way: the load read sees the old value
+        // before clk and the new value after clk.
+        step_cycle(1, 2, 8'hC7, 2, 2, 1, 2, 8'hD6, 2);
+        step_cycle(0, 2, 8'h00, 2, 2, 0, 2, 8'h00, 2);
         $display("PASS: same-address read/write behavior");
 
         // store to one address while loading a different address,
         // then load what we just stored on the following clock.
         // this also checks that writes don't block the load read.
-        step_cycle(1, 0, 8'h56, 0, 3, 3, 1, 0, 8'h92, 1, 0);
-        step_cycle(0, 0, 8'h00, 0, 3, 0, 0, 0, 8'h00, 0, 1);
+        step_cycle(1, 0, 8'h56, 0, 3, 1, 0, 8'h92, 1);
+        step_cycle(0, 0, 8'h00, 0, 3, 0, 0, 8'h00, 0);
         $display("PASS: concurrent read/write and store followed by load");
 
         // exercise every possible 8-bit value in both memories.
@@ -228,11 +218,11 @@ module tb_memory_files;
         // read the actual contents back on the same and following cycles.
         for (n = 0; n < 256; n = n + 1) begin
             step_cycle(1, n[1:0], n[7:0],
-                       n[1:0], ~n[1:0], n[1:0],
-                       1, n[1:0], ~n[7:0], n[1:0], n[1:0]);
+                       n[1:0], ~n[1:0],
+                       1, n[1:0], ~n[7:0], n[1:0]);
             step_cycle(0, n[1:0], 8'h00,
-                       n[1:0], ~n[1:0], n[1:0],
-                       0, n[1:0], 8'h00, n[1:0], n[1:0]);
+                       n[1:0], ~n[1:0],
+                       0, n[1:0], 8'h00, n[1:0]);
         end
         $display("PASS: all 256 data values in both modules");
 
@@ -240,7 +230,7 @@ module tb_memory_files;
         // the reset actually clears stored data and the dmem read output.
         // select slot 2 before reset, so the dmem load read is
         // nonzero as well (slot 2 ended up storing 0x01 in the sweep).
-        step_cycle(0, 0, 8'h00, 2, 1, 3, 0, 0, 8'h00, 2, 3);
+        step_cycle(0, 0, 8'h00, 2, 1, 0, 0, 8'h00, 2);
         reset_and_check();
         $display("PASS: reset after memory and register writes");
 

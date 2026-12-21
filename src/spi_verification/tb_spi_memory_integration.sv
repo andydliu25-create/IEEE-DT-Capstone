@@ -47,6 +47,15 @@ module tb_spi_memory_integration;
     wire [7:0] cpu_load_data, cpu_op_a, cpu_op_b;
     wire [7:0] dm_rb_data, reg_rb_data;
 
+    // spi readback shares the cpu read ports, same as pipelined_datapath:
+    // not running --> regFile port 2 and the memFile read port follow rb_sel,
+    // running --> they belong to the cpu, so register/dmem readback is only
+    // meaningful once the program is done (status reads work any time)
+    wire [1:0] dm_raddr = running ? cpu_load_addr : rb_sel[1:0];
+    wire [1:0] rf_raddr2 = running ? cpu_rb : rb_sel[1:0];
+    assign dm_rb_data = cpu_load_data;
+    assign reg_rb_data = cpu_op_b;
+
     // this mux/gating models the intended integration from the team doc.
     // in run, the cpu owns the one dmem write port. while stopped it
     // belongs to spi (the actual datapath must implement this too).
@@ -60,16 +69,14 @@ module tb_spi_memory_integration;
     memFile dmem (
         .clk(clk), .rst_n(rst_n),
         .wEnable(dm_we), .wAddr(dm_waddr), .wData(dm_wdata),
-        .rAddr(cpu_load_addr), .rData(cpu_load_data),
-        .rbIdx(rb_sel[1:0]), .rbData(dm_rb_data)
+        .rAddr(dm_raddr), .rData(cpu_load_data)
     );
 
     regFile regs (
         .clk(clk), .rst_n(rst_n),
         .wEnable(rf_we), .wAddr(cpu_wb_addr), .wData(cpu_wb_data),
         .rAddr1(cpu_ra), .rData1(cpu_op_a),
-        .rAddr2(cpu_rb), .rData2(cpu_op_b),
-        .rbIdx(rb_sel[1:0]), .rbData(reg_rb_data)
+        .rAddr2(rf_raddr2), .rData2(cpu_op_b)
     );
 
     // for this test we're only checking the running/done status bits.
@@ -357,17 +364,14 @@ module tb_spi_memory_integration;
         spi_read(8'h30, 8'h01);
 
         spi_write(8'h90, 8'hFF); // decoded but blocked by running
-        check_dmem_counts(7, 6);
-        spi_read(8'h10, 8'h96);
+        check_dmem_counts(7, 6);  // dmem[0] still 0x96 --> read back after DONE
         spi_write(8'hB0, 8'h01);
         check_mode(1, 0, 1);
         $display("PASS: START, RUN status, SPI DMEM write blocked in RUN");
 
-        // simulate cpu updates and let the spi master observe them
-        // through the real combinational readback ports.
+        // simulate cpu updates while running. the spi master can only
+        // read them back after DONE, when the read ports go back to spi.
         cpu_store_and_wb(2, 8'hD6, 1, 8'hC7);
-        spi_read(8'h12, 8'hD6);
-        spi_read(8'h21, 8'hC7);
 
         // read the newly stored byte using the cpu load port,
         // then feed that exact value into the register writeback port.
@@ -376,22 +380,26 @@ module tb_spi_memory_integration;
 
         cpu_store_and_wb(3, 8'h68, 0, 8'h12);
         cpu_writeback(2, 8'hF0);
-        spi_read(8'h20, 8'h12);
-        spi_read(8'h21, 8'hC7);
-        spi_read(8'h22, 8'hF0);
-        spi_read(8'h23, 8'hD6);
-        spi_read(8'h24, 8'h12); // register address alias of r0
-        spi_read(8'h13, 8'h68);
 
         if (accepted_stores != 2 || accepted_wb != 4)
             $fatal(1, "Unexpected number of CPU writes");
-        $display("PASS: CPU store/load/writeback with real SPI readback");
 
         // manually raise end_of_program since the datapath isn't in
         // this test yet. verify the real mode controller's done state.
         finish_program();
         check_mode(0, 1, 1);
         spi_read(8'h30, 8'h02);
+
+        // read ports are back on spi --> check the cpu's updates and the blocked write
+        spi_read(8'h10, 8'h96);
+        spi_read(8'h12, 8'hD6);
+        spi_read(8'h13, 8'h68);
+        spi_read(8'h20, 8'h12);
+        spi_read(8'h21, 8'hC7);
+        spi_read(8'h22, 8'hF0);
+        spi_read(8'h23, 8'hD6);
+        spi_read(8'h24, 8'h12); // register address alias of r0
+        $display("PASS: CPU store/load/writeback with real SPI readback");
         cpu_store_and_wb(2, 8'hFF, 2, 8'hFF);
         if (accepted_stores != 2 || accepted_wb != 4)
             $fatal(1, "CPU write accepted in DONE");
@@ -406,6 +414,9 @@ module tb_spi_memory_integration;
         spi_write(8'hB0, 8'h01);
         check_mode(1, 0, 2);
         spi_read(8'h30, 8'h01);
+        finish_program();
+        check_mode(0, 1, 2);
+        spi_read(8'h30, 8'h02);
         spi_read(8'h10, 8'h96);
         spi_read(8'h11, 8'hD2);
         spi_read(8'h12, 8'hD6);
@@ -415,6 +426,10 @@ module tb_spi_memory_integration;
         spi_read(8'h22, 8'hF0);
         spi_read(8'h23, 8'hD6);
         $display("PASS: DONE, reload and restart with storage preserved");
+
+        // start again so reset below hits while running
+        spi_write(8'hB0, 8'h01);
+        check_mode(1, 0, 3);
 
         // reset after data has been written and run is active.
         rst_n = 0;
