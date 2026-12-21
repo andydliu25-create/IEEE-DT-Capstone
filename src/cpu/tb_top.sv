@@ -74,63 +74,97 @@ module tb_top();
 
    assign cInf.done = cInf.end_of_program;
 
-   initial begin // assumes active low reset
-      clk = 1'b0;
-      reset = 1'b0;
+   initial begin
 
-      monToSb = new();
-      pBuilder = new();
+    clk = 1'b0;
+    reset = 1'b0;
 
-      cInf.running = 1'b0;
-      cInf.clear = 1'b0;
-      cInf.imem_we = 1'b0;
-      cInf.dmem_we = 1'b0;
-      cInf.wr_addr = '0;
-      cInf.wr_data = '0;
-      cInf.rb_sel = '0;
+    monToSb = new();
+    pBuilder = new();
 
-      env = new(cInf.retireMon, monToSb);
-      env.run();
-      resetReferenceModel();
+    cInf.running = 1'b0;
+    cInf.clear = 1'b0;
+    cInf.imem_we = 1'b0;
+    cInf.dmem_we = 1'b0;
+    cInf.wr_addr = '0;
+    cInf.wr_data = '0;
+    cInf.rb_sel = '0;
 
-      pBuilder.buildArithmeticTest();
-      env.sB.loadProgram(pBuilder.Program);
-      
-      repeat(5) @(posedge clk);
-      @(negedge clk);
+    env = new(cInf.retireMon, monToSb);
+    env.run();
 
-      reset = 1'b1;
+    for(int testNum = 0; testNum < 12; testNum++) begin
 
-      // Populate instruction memory
-      for(int i = 0; i < 4; i++) begin
-         @(negedge clk);
-         cInf.imem_we = 1'b1;
-         cInf.wr_addr = i;
-         cInf.wr_data = pBuilder.Program[i];
-      end
+        // Reset CPU and reference model
+        @(negedge clk);
+        reset = 1'b0;
+        resetReferenceModel();
 
-      @(negedge clk);
-      cInf.imem_we = 1'b0;
+        repeat(5) @(posedge clk);
+        @(negedge clk);
+        reset = 1'b1;
 
-      // Start execution
-      cInf.running = 1'b1;
-      cInf.clear = 1'b1;
+        // Select directed test
+        case(testNum)
+            0:  pBuilder.buildArithmeticTest();
+            1:  pBuilder.buildLogicalImmediateTest();
+            2:  pBuilder.buildLogicalRegisterTest();
+            3:  pBuilder.buildArithmeticBoundaryTest();
+            4:  pBuilder.buildShiftTest();
+            5:  pBuilder.buildLoadStoreTest();
+            6:  pBuilder.buildJETakenTest();
+            7:  pBuilder.buildJENotTakenTest();
+            8:  pBuilder.buildSignedBranchTest();
+            9:  pBuilder.buildLoopTest();
+            10: pBuilder.buildNOPTest();
+            11: pBuilder.buildNaturalCompletionTest();
+        endcase
 
-      @(negedge clk);
-      cInf.clear = 1'b0;
+        $display("\n===== Executing Test %0d =====", testNum + 1);
 
-      // Wait for program completion
-      wait(cInf.end_of_program == 1'b1);
+        env.sB.loadProgram(pBuilder.Program);
 
-      @(negedge clk);
-      cInf.running = 1'b0;
+        // Populate instruction memory
+        for(int i = 0; i < 4; i++) begin
+            @(negedge clk);
+            cInf.imem_we = 1'b1;
+            cInf.wr_addr = i[2:0];
+            cInf.wr_data = pBuilder.Program[i];
+        end
 
-      // Allow scoreboard processing
-      repeat(5) @(negedge clk);
+        @(negedge clk);
+        cInf.imem_we = 1'b0;
 
-      env.sB.summary();
+        // Start execution
+        cInf.running = 1'b1;
+        cInf.clear = 1'b1;
 
-      $finish;
+        @(negedge clk);
+        cInf.clear = 1'b0;
+
+        // Wait for completion
+        wait(cInf.end_of_program == 1'b1);
+
+        @(negedge clk);
+        cInf.running = 1'b0;
+
+        // Allow scoreboard processing
+        repeat(5) @(negedge clk);
+
+        $display("Test %0d completed.", testNum + 1);
+
+    end
+
+    // Cumulative scoreboard results
+    env.sB.summary();
+
+    // Cumulative functional coverage results
+    env.rMon.coverageSummary();
+
+    if(env.sB.num_fail != 0)
+        $fatal(1, "CPU regression failed.");
+
+    $finish;
 
    end
 
