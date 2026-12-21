@@ -63,7 +63,7 @@ module pipelined_datapath (
   logic ex_isJE, ex_isJL;
 
   pcType ex_pc;              // Saved instruction address, not the current fetch PC
-  logic [3:0] ex_offset;     // Signed offset bits; interpreted with $signed below
+  logic [1:0] ex_offset;     // Low branch-offset bits; PC target wraps modulo 4
 
   regType ex_ALUOut;
   regType ex_memData;        // Memory's combinational read output (LW)
@@ -170,20 +170,21 @@ module pipelined_datapath (
 
   // Carry each instruction's address alongside its data and controls.
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
+    if (!rst_n)
       id_pc <= '0;
-      ex_pc <= '0;
-    end
-    else if (clear) begin
+    else if (clear)
       id_pc <= '0;
-      ex_pc <= '0;
-    end
-    else if (running) begin
+    else if (running)
       id_pc <= pc;
-      ex_pc <= id_pc;
-    end
   end
 
+  // ex_pc is only observed for a valid branch, so it does not need async reset.
+  always_ff @(posedge clk) begin
+    if (clear)
+      ex_pc <= '0;
+    else if (running)
+      ex_pc <= id_pc;
+  end
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)
       ex_valid <= 1'b0;
@@ -197,10 +198,16 @@ module pipelined_datapath (
     end
   end
 
+  // EX data payload is ignored whenever ex_valid is clear, so it needs no async reset.
+  always_ff @(posedge clk) begin
+    ex_opA <= forward_opA;
+    ex_opB <= regImm ? {6'b0, immediate} : forward_opB;
+    ex_offset <= id_instr[1:0];
+  end
+
+  // Control state remains reset so invalid payload cannot trigger side effects.
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      ex_opA <= 8'h00;
-      ex_opB <= 8'h00;
       ex_ALUsel <= ADDS;
       ex_shiftMode <= 2'b00;
       ex_regDest <= 2'b00;
@@ -210,12 +217,8 @@ module pipelined_datapath (
       ex_flagWrite <= 1'b0;
       ex_isJE <= 1'b0;
       ex_isJL <= 1'b0;
-      ex_offset <= '0;
     end
     else begin
-      // ID -> EX, free-running: ex_valid decides whether these do anything
-      ex_opA <= forward_opA;
-      ex_opB <= regImm ? {6'b0, immediate} : forward_opB;
       ex_ALUsel <= id_ALUsel;
       ex_shiftMode <= id_shiftMode;
       ex_regDest <= id_regDest;
@@ -225,10 +228,8 @@ module pipelined_datapath (
       ex_flagWrite <= id_flagWrite;
       ex_isJE <= id_isJE;
       ex_isJL <= id_isJL;
-      ex_offset <= id_instr[3:0];
     end
   end
-
   // Invalid slots may contain old data/control bits. Their valid bits
   // prevent writes and branches, so clear need not reset every field.
   alu alunit (
