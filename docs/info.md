@@ -38,7 +38,7 @@ Register fields are `[3:2]` (Rd/Ra/Rs) and `[1:0]` (Rs/Rb/Rm, or imm/mode).
 | `0x20`-`0x23` | read R0-R3 |
 | `0x30` | read the status byte |
 
-IMEM and DMEM writes are ignored while a program is running. SPI pins are synchronized to the system clock, so SCLK must be much slower than `clk` (each SCLK high/low phase at least 4 `clk` cycles).
+IMEM and DMEM writes are ignored while a program is running. Register and DMEM reads share the CPU read ports, so they are only valid while the CPU is stopped. The status byte can be read any time. SPI pins are synchronized to the system clock, so SCLK must be much slower than `clk` (each SCLK high/low phase at least 4 `clk` cycles).
 
 **Status byte** (also driven on `uo_out`): `{2'b00, pc[1:0], lt, eq, done, running}`.
 

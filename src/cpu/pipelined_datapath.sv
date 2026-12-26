@@ -138,7 +138,7 @@ module pipelined_datapath (
   regFile register_file (
     .clk(clk),
     .rst_n(rst_n),
-    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
+    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (cuts fanout on running)
     .wEnable(ex_valid && ex_regWrite),   // written back at the end of EX
     .wAddr(ex_regDest),
     .wData(ex_result),
@@ -249,21 +249,21 @@ module pipelined_datapath (
       eq <= 1'b0;
       lt <= 1'b0;
     end
-    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
+    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (cuts fanout on running)
     else if (ex_valid && ex_flagWrite) begin
       eq <= alu_eq;
       lt <= alu_lt;
     end
   end
 
-  // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
+  // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (cuts fanout on running)
   assign ex_jumpTaken = ex_valid && ((ex_isJE && eq) || (ex_isJL && lt));
 
   // PC + 1 + offset, wraps to 2 bits so only the low 2 offset bits matter
   assign ex_jumpTarget = ex_pc + 2'd1 + ex_offset[1:0];
 
   // DMEM write port --> SW while running, SPI otherwise
-  // PHYSICAL DESIGN: address and data muxes select on cpu_memWrite instead of running (max-slew fix)
+  // PHYSICAL DESIGN: address and data muxes select on cpu_memWrite instead of running (cuts fanout on running)
   logic cpu_memWrite;
   assign cpu_memWrite = ex_valid && ex_memWrite;
 

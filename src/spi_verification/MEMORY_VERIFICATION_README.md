@@ -10,8 +10,7 @@ The harness drives the datapath's store, load and write-back controls
 directly. It does not execute instructions or instantiate the pipelined
 datapath.
 The write-port mux and write restrictions are modeled from the team design
-document; the final datapath must implement and independently verify
-that same behavior.
+document. The real datapath implements the same behavior.
 
 ## Running the Tests
 
@@ -101,7 +100,7 @@ written for the 4-stage RTL (commit `e8bad97`, December 18, 2026), where the
 DMEM load read was registered.
 
 ```text
-PASS: all standalone memory/register checks (585 cycles)
+PASS: all standalone memory/register checks (537 cycles)
 PASS: all SPI/memory integration harness checks completed
 ```
 
@@ -111,24 +110,19 @@ write 0xFF to DMEM[0] during RUN. The raw SPI DMEM write pulse is visible,
 but the harness keeps the gated write enable low. The readback value
 remains 0x96, confirming that the attempted write did not reach DMEM.
 
-## Remaining Work
+## Harness Limits
 
-The final CPU datapath and TinyTapeout top-level still need system-level
-verification. In particular, the actual instruction fetch/retirement
-sequence, forwarding, branch flushes, program completion, PC and
-flag status bits, and SPI write restrictions in the real integration
-must be tested. The integration harness holds the PC and flag status bits
-at zero and manually supplies the end-of-program and CPU-side control
-signals, so these tests should not be treated as full CPU verification.
+This harness holds the PC and flag status bits at zero and drives the CPU side
+by hand, so it is not a full CPU test. The CPU is tested separately in
+`src/cpu_verification/`.
 
 ## Automated Regression
 
-To compile and run all three verification testbenches from the repository root:
+To compile and run all three testbenches from the repository root:
 
 ```sh
 bash src/spi_verification/run_verification.sh
 ```
 
 The script saves simulation logs and VCD waveforms in a temporary directory
-and stops if any test fails. All three testbenches passed during validation
-of the regression runner.
+and stops if any test fails. All three pass on the current RTL.

@@ -26,7 +26,7 @@ module program_counter (
             pc <= '0;
             fetchStopped <= 1'b0;
         end
-        // PHYSICAL DESIGN: no running gate, jumpTaken is only 1 while running (max-slew fix)
+        // PHYSICAL DESIGN: no running gate, jumpTaken is only 1 while running (cuts fanout on running)
         else if (jumpTaken) begin
             // jump --> go to the target and start fetching again, even if fetch had stopped
             pc <= jumpTarget;

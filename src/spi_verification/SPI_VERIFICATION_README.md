@@ -65,29 +65,18 @@ gtkwave /tmp/ieee-spi-test/spi_slave.vcd
 
 ## CPU Integration
 
-The SPI slave currently generates write and START pulses without knowing
-whether the CPU is running. The CPU-side logic needs to ignore memory writes
-and START commands during execution. It also needs to provide combinational
-readback for DMEM and registers, as well as the actual CPU status byte.
-
-The mock memories in this testbench deliberately do not enforce these rules.
-Once the full top level is available, system-level verification can load a
-real instruction sequence over SPI, start the CPU, wait for DONE and read
-the execution results back over SPI.
-
-Based on the newer decisions in the team document, 0x83 is a NOP rather
-than HALT. Normal execution completes when the last instruction slot retires
-without a taken branch. This affects the CPU and mode controller but does
-not change the SPI command protocol.
+The SPI slave generates write and START pulses without knowing whether the
+CPU is running. The datapath blocks IMEM and DMEM writes during a run and
+`mode_ctrl` ignores START, so the mock memories in this testbench do not
+enforce those rules.
 
 ## Automated Regression
 
-To compile and run all three verification testbenches from the repository root:
+To compile and run all three testbenches from the repository root:
 
 ```sh
 bash src/spi_verification/run_verification.sh
 ```
 
 The script saves simulation logs and VCD waveforms in a temporary directory
-and stops if any test fails. All three testbenches passed during validation
-of the regression runner.
+and stops if any test fails. All three pass on the current RTL.

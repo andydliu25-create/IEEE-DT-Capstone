@@ -36,7 +36,7 @@ module cpuTop (
         .rst_n(rst_n),
         .running(running),
         .clear(clear),
-        // the datapath blocks SPI writes while running
+        // PHYSICAL DESIGN: no !running gate here, the datapath already blocks SPI writes while running
         .imem_we(imem_we),
         .dmem_we(dmem_we),
         .spi_wAddr(wr_addr[1:0]),

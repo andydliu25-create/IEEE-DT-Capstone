@@ -18,7 +18,7 @@ module regFile (
 
     // reads --> no clock, a value written this cycle only shows up after the edge
     // (EX --> ID forwarding in the datapath covers that case, so no write-through here)
-    // PHYSICAL DESIGN: one-hot selects on both ports so each address bit only drives the decoder (max-slew fix)
+    // PHYSICAL DESIGN: one-hot selects to cut fanout on the address bits (yosys maps port A back to mux4s, only port B keeps it)
     logic [3:0] selA;
     assign selA[0] = (rAddr1 == 2'd0);
     assign selA[1] = (rAddr1 == 2'd1);
