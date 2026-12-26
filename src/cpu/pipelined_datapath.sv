@@ -6,53 +6,53 @@ module pipelined_datapath (
   input logic rst_n,
 
   input logic running,
-  input logic clear,           // START clears execution state, keeping program/data
+  input logic clear,            // START --> clears PC, flags, valid bits
 
-  input logic imem_we,         // SPI instruction-memory write request
-  input logic dmem_we,         // SPI data-memory write request
+  input logic imem_we,          // SPI write to IMEM
+  input logic dmem_we,          // SPI write to DMEM
   input regIdxAddr spi_wAddr,
   input regType spi_wData,
 
-  input regIdxAddr rbIdx,      // Register/memory index selected for SPI readback
+  input regIdxAddr rbIdx,       // register / DMEM index for SPI readback
   output regType reg_rbData,
   output regType dmem_rbData,
 
-  output pcType pc,            // Current fetch address
-  output logic eq,             // Stored comparison flags
+  output pcType pc,             // slot being fetched
+  output logic eq,              // stored flags
   output logic lt,
   output logic end_of_program
 );
 
-  // Fetch and Decode
-  logic fetchValid;           // Goes low after the last sequential fetch
-  instruction id_instr;       // Instruction memory's registered output
-  pcType id_pc;               // Address belonging to id_instr
+  // IF and ID
+  logic fetchValid;             // 0 once slot 3 has been fetched
+  instruction id_instr;         // instructFile rData = IF/ID instruction
+  pcType id_pc;                 // PC of the instruction in ID
   logic id_valid;
 
   logic [1:0] immediate;
-  logic regImm;               // 1 selects the immediate
+  logic regImm;                 // 1 = immediate, 0 = register
   logic [1:0] id_shiftMode;
   aluOp id_ALUsel;
 
   regIdxAddr regReadAddr1, regReadAddr2;
   regIdxAddr id_regDest;
 
-  logic id_regWrite;          // Write intent, carried forward to EX
+  logic id_regWrite;
   logic id_memRead, id_memWrite;
   logic id_flagWrite;
   logic id_isJE, id_isJL;
-  logic id_usesA, id_usesB;   // Whether each instruction field names a read register
+  logic id_usesA, id_usesB;     // rA / rB is really read as a register
 
-  regType id_opA, id_opB;     // Raw register-file outputs
+  regType id_opA, id_opB;       // regFile outputs before forwarding
   regType forward_opA, forward_opB;
 
-  // Hazard controls
-  logic fwdA, fwdB;          // Take the EX result instead of the register file
-  logic flush;               // Discard younger instructions after a taken branch
+  // hazard unit
+  logic fwdA, fwdB;             // take the EX result instead of regFile
+  logic flush;                  // kill the 2 instrs behind a taken jump
 
-  // Execute
-  regType ex_opA;            // First ALU operand; also SW's data
-  regType ex_opB;            // Second ALU operand; also LW/SW's address
+  // EX
+  regType ex_opA;               // ALU operand A, also SW data
+  regType ex_opB;               // ALU operand B, also LW/SW address
   aluOp ex_ALUsel;
   logic [1:0] ex_shiftMode;
   regIdxAddr ex_regDest;
@@ -62,17 +62,17 @@ module pipelined_datapath (
   logic ex_flagWrite;
   logic ex_isJE, ex_isJL;
 
-  pcType ex_pc;              // Saved instruction address, not the current fetch PC
-  logic [1:0] ex_offset;     // Low branch-offset bits; PC target wraps modulo 4
+  pcType ex_pc;                 // PC of the instruction in EX
+  logic [1:0] ex_offset;        // low 2 bits of the jump offset
 
   regType ex_ALUOut;
-  regType ex_memData;        // Memory's combinational read output (LW)
-  regType ex_result;         // Final value for register writing and forwarding
-  logic alu_eq, alu_lt;      // Combinational results before flag storage
+  regType ex_memData;           // LW data
+  regType ex_result;            // value written to Rd and forwarded to ID
+  logic alu_eq, alu_lt;         // flags before they are stored
   logic ex_jumpTaken;
   pcType ex_jumpTarget;
 
-  logic dmem_wEnable;        // Shared memory write port after CPU/SPI selection
+  logic dmem_wEnable;           // DMEM write port, shared by SW and SPI
   regIdxAddr dmem_wAddr;
   regType dmem_wData;
 
@@ -88,7 +88,7 @@ module pipelined_datapath (
     .fetchValid(fetchValid)
   );
 
-  // The memory's registered output acts as the IF/ID instruction register.
+  // registered output is the IF/ID instruction register
   instructFile instruction_memory (
     .clk(clk),
     .rst_n(rst_n),
@@ -132,14 +132,14 @@ module pipelined_datapath (
   assign immediate = id_instr[1:0];
   assign id_shiftMode = id_instr[1:0];
 
-  // The first register field is both a source and destination.
+  // rA is both a source and Rd
   assign id_regDest = regReadAddr1;
 
   regFile register_file (
     .clk(clk),
     .rst_n(rst_n),
-    // PHYSICAL DESIGN: dropped running from the write enable to cut fanout on running (max-slew fix)
-    .wEnable(ex_valid && ex_regWrite),   // written back at the end of EX (ex_valid is only 1 while running)
+    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
+    .wEnable(ex_valid && ex_regWrite),   // written back at the end of EX
     .wAddr(ex_regDest),
     .wData(ex_result),
     .rAddr1(regReadAddr1),
@@ -164,11 +164,11 @@ module pipelined_datapath (
     .flush(flush)
   );
 
-  // EX is the only older stage, its result (ALU or load) is written at the end of this cycle
+  // EX is the only older stage, so it is the only one to forward from
   assign forward_opA = fwdA ? ex_result : id_opA;
   assign forward_opB = fwdB ? ex_result : id_opB;
 
-  // Carry each instruction's address alongside its data and controls.
+  // PC moves along with its instruction
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)
       id_pc <= '0;
@@ -178,7 +178,7 @@ module pipelined_datapath (
       id_pc <= pc;
   end
 
-  // ex_pc is only observed for a valid branch, so it does not need async reset.
+  // only used by a valid jump, so no async reset
   always_ff @(posedge clk) begin
     if (clear)
       ex_pc <= '0;
@@ -198,14 +198,14 @@ module pipelined_datapath (
     end
   end
 
-  // EX data payload is ignored whenever ex_valid is clear, so it needs no async reset.
+  // ignored when ex_valid = 0, so no reset or enable
   always_ff @(posedge clk) begin
     ex_opA <= forward_opA;
     ex_opB <= regImm ? {6'b0, immediate} : forward_opB;
     ex_offset <= id_instr[1:0];
   end
 
-  // Control state remains reset so invalid payload cannot trigger side effects.
+  // also ignored when ex_valid = 0, so clear does not need to reset these
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       ex_ALUsel <= ADDS;
@@ -230,8 +230,6 @@ module pipelined_datapath (
       ex_isJL <= id_isJL;
     end
   end
-  // Invalid slots may contain old data/control bits. Their valid bits
-  // prevent writes and branches, so clear need not reset every field.
   alu alunit (
     .src1(ex_opA),
     .src2(ex_opB),
@@ -251,33 +249,26 @@ module pipelined_datapath (
       eq <= 1'b0;
       lt <= 1'b0;
     end
-    // PHYSICAL DESIGN: dropped running from the flag update to cut fanout on running (max-slew fix)
+    // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
     else if (ex_valid && ex_flagWrite) begin
       eq <= alu_eq;
       lt <= alu_lt;
     end
   end
 
-  // PHYSICAL DESIGN: dropped running from the jump check to cut fanout on running (max-slew fix)
-  // ex_valid only holds while running (cleared by START, frozen at 0 after end_of_program)
-  // --> no running gate needed here or on the EX writes, which keeps fanout off running
+  // PHYSICAL DESIGN: no running gate, ex_valid is only 1 while running (max-slew fix)
   assign ex_jumpTaken = ex_valid && ((ex_isJE && eq) || (ex_isJL && lt));
 
-  // A branch uses its own saved PC. A 2-bit target wraps modulo 4,
-  // so only the low 2 offset bits matter.
+  // PC + 1 + offset, wraps to 2 bits so only the low 2 offset bits matter
   assign ex_jumpTarget = ex_pc + 2'd1 + ex_offset[1:0];
 
-  // CPU owns the memory write port while running; SPI owns it otherwise.
-  // PHYSICAL DESIGN: cpu_memWrite selects the DMEM write data instead of running (max-slew fix)
-  // cpu_memWrite --> SW in EX, only possible while running, so it can pick the write data too
-  // (spreads the 8 data-mux selects off running)
+  // DMEM write port --> SW while running, SPI otherwise
+  // PHYSICAL DESIGN: address and data muxes select on cpu_memWrite instead of running (max-slew fix)
   logic cpu_memWrite;
   assign cpu_memWrite = ex_valid && ex_memWrite;
 
   assign dmem_wEnable = (!running && dmem_we) || cpu_memWrite;
 
-  // Use the local write transaction as the mux select.  This keeps the
-  // address mux off the global running net, just as dmem_wData is above.
   assign dmem_wAddr = cpu_memWrite ? ex_opB[1:0] : spi_wAddr;
   assign dmem_wData = cpu_memWrite ? ex_opA : spi_wData;
 
@@ -291,15 +282,14 @@ module pipelined_datapath (
     .rData(ex_memData)
   );
 
-  // The memory's combinational read supplies load data during EX.
-  // Use this same selected value for both writing and forwarding.
+  // LW takes the DMEM data, everything else takes the ALU result
   assign ex_result = ex_memRead ? ex_memData : ex_ALUOut;
 
   // SPI readback shares the CPU read ports --> only valid when not running
   assign reg_rbData = id_opB;
   assign dmem_rbData = ex_memData;
 
-  // Finish only after fetching stops and the pipeline drains.
+  // program is done once fetch stopped and the pipeline is empty
   assign end_of_program = running && !fetchValid &&
                          !id_valid && !ex_valid;
 

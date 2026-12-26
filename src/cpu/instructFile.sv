@@ -4,7 +4,7 @@ module instructFile(
     input logic clk, wEnable, rst_n,
     input regIdxAddr wAddr,       // SPI slot index, wr_addr[1:0]
     input instruction wData,      // instruction from SPI
-    input logic rEnable,          // 1 --> load rData this cycle, 0 --> hold (stall / not running)
+    input logic rEnable,          // 1 --> load rData this cycle, 0 --> hold (not running / fetch stopped)
     input pcType rAddr,           // PC --> slot being fetched
     output instruction rData      // fetched instruction for ID
 );
@@ -19,8 +19,7 @@ module instructFile(
             rData <= 8'h83;
         end
         else begin
-            // write and read are separate
-            //a write never blocks a fetch
+            // write and read are separate, a write never blocks a fetch
             if (wEnable) begin
                 iFile[wAddr] <= wData;
             end

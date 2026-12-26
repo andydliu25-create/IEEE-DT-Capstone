@@ -5,9 +5,9 @@ module mode_ctrl (
     input logic clk,
     input logic rst_n,
     input logic start_pulse,      // from spi_slave --> master wrote 1 to bit 0 of 0xB0 (one cycle)
-    input logic end_of_program,   // from datapath --> slot 3 retired in WB without a taken jump
+    input logic end_of_program,   // from datapath --> fetch stopped and pipeline empty
     output logic clear,           // to PC, flags, valid bits --> reset them for a new run
-    output logic running,         // CPU is executing --> gates every PC / pipeline / write update
+    output logic running,         // CPU is executing --> pipeline moves, SPI writes blocked
     output logic done             // last program finished --> status bit for the master to poll
 );
 

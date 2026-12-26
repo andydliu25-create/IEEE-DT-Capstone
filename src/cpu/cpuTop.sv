@@ -1,7 +1,7 @@
 import cpuPkg::*;
 
 // this file is the CPU core as seen from top level / SPI slave
-// wraps the datapath, blocks SPI writes while a program runs, picks the readback byte
+// wraps the datapath and picks the readback byte
 module cpuTop (
     input logic clk,
     input logic rst_n,
@@ -36,8 +36,7 @@ module cpuTop (
         .rst_n(rst_n),
         .running(running),
         .clear(clear),
-        // PHYSICAL DESIGN: removed the duplicate !running gate on imem_we / dmem_we (max-slew fix)
-        // SPI can only change the program or DMEM while the CPU is stopped (gated with !running in the datapath)
+        // the datapath blocks SPI writes while running
         .imem_we(imem_we),
         .dmem_we(dmem_we),
         .spi_wAddr(wr_addr[1:0]),

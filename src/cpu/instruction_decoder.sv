@@ -1,23 +1,21 @@
 import cpuPkg::*;
 
 // instruction decoder (ID stage)
-// turns the 8-bit instruction into control bits for the pipeline.
-// added --> regWrite, useImm, memRead, memWrite, flagWrite, isJE, isJL, usesA, usesB
-// SHIFT mode 11 now writes nothing, LW/SW/JE/JL no longer set aluSel = ADDS
+// turns the 8-bit instruction into control bits for the pipeline
 module instruction_decoder (
     input instruction instr,
     output regIdxAddr rA,         // instr[3:2] = Rd / Ra / Rs
     output regIdxAddr rB,         // instr[1:0] = Rs / Rb / Rm (or imm, mode, offset bits)
-    output aluOp aluSel,          // old --> aluOperation; ALU operation for EX
-    output logic useImm,          // 1 = use immediate value, 0 = use register value in EX
-    output logic regWrite,        // old --> datapath reg_write_enable; writes Rd in WB
-    output logic memRead,         // old --> datapath selRegInput, inverted; 1 = LW, Rd gets DMEM data in WB
-    output logic memWrite,        // old --> datapath mem_write_enable; SW writes DMEM in EX
-    output logic flagWrite,       // old --> datapath flag_write_enable; CMP writes EQ and LT in EX
-    output logic isJE,            // new --> jump if EQ, resolved in EX (offset = instr[3:0], old jumpTarget)
-    output logic isJL,            // new --> jump if LT, resolved in EX
-    output logic usesA,           // new --> instr[3:2] is read as a register (hazard checks)
-    output logic usesB            // new --> instr[1:0] is read as a register (hazard checks)
+    output aluOp aluSel,          // ALU operation for EX
+    output logic useImm,          // 1 --> operand B is the immediate, 0 --> register
+    output logic regWrite,        // writes Rd at the end of EX
+    output logic memRead,         // LW --> Rd gets DMEM data
+    output logic memWrite,        // SW writes DMEM in EX
+    output logic flagWrite,       // CMP writes EQ and LT in EX
+    output logic isJE,            // jump if EQ, resolved in EX
+    output logic isJL,            // jump if LT, resolved in EX
+    output logic usesA,           // instr[3:2] is read as a register (hazard checks)
+    output logic usesB            // instr[1:0] is read as a register (hazard checks)
 );
 
     logic [3:0] opcode;
@@ -29,7 +27,7 @@ module instruction_decoder (
     always_comb begin
         // defaults --> writes/reads nothing, each case only turns on what it needs
         // ensures no latches and anything not listed acts as a NOP
-        // (bubbles/stalls are handled by the valid bits, not here)
+        // (bubbles are handled by the valid bits, not here)
         aluSel = ADDS;
         useImm = 1'b0;
         regWrite = 1'b0;
@@ -43,7 +41,7 @@ module instruction_decoder (
 
         case (opcode)
             // R-type --> Rd <- Rd op Rs
-            // reads both Rd and Rs, result written back to Rd in WB
+            // reads both Rd and Rs, result written back to Rd
             4'b0001: begin
                 aluSel = ADDS;
                 regWrite = 1'b1;
@@ -76,8 +74,7 @@ module instruction_decoder (
             end
 
             // I-type --> Rd <- Rd op imm (imm = instr[1:0], zero-extended)
-            // [1:0] is a number, not a register --> useImm picks it in EX,
-            // usesB stays 0 so the hazard unit never forwards/stalls on it
+            // [1:0] is a number, not a register --> usesB stays 0 so it never gets forwarded
             4'b1001: begin
                 aluSel = ADDS;
                 useImm = 1'b1;
@@ -140,7 +137,7 @@ module instruction_decoder (
 
             // LW --> Rd <- DMEM[Rm] (address = low 2 bits of Rm)
             // only Rm is read, Rd is just written --> usesA stays 0
-            // memRead makes WB pick the DMEM data and lets the hazard unit catch load-use
+            // memRead picks the DMEM data over the ALU result
             4'b1110: begin
                 memRead = 1'b1;
                 regWrite = 1'b1;

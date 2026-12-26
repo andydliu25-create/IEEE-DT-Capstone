@@ -10,7 +10,7 @@
 // tt_um_dt_processor
 //   spi_slave  SPI pins <-> write pulses, START pulse, readback select
 //   mode_ctrl  LOAD / RUN / DONE, from START and end_of_program
-//   cpuTop     the CPU core (pipelined_datapath), SPI write gating, readback mux
+//   cpuTop     the CPU core (pipelined_datapath) and readback mux
 //
 // Pins
 //   uio[0] = cs_n (in), uio[1] = mosi (in), uio[2] = miso (out), uio[3] = sclk (in)
